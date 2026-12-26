@@ -1,0 +1,15 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+Vulkan 1.4.303 - Forward Mobile - Using Device #0: NVIDIA - NVIDIA GeForce MX350
+
+DEVICE NVIDIA GeForce MX350 mobile 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz window=(1920, 1080) screen=(1920, 1080) msaa=0 3d scale=1.0
+DRAWS 499.0 primitives=113298.0
+REPLAY original=2 tick=450 alternate=1 tick=418 orders={ 120: "thunder" }
+REPLAY searched=23 recommended={ 150: "rain" } hp=[105, 0]
+REPLAY retry at 2x orders={ 120: "thunder" } tick=354 result=1 attempts=2
+REPLAY reward retained=true ability rank up=3 commands={ 120: "ice", 242: "thunder" }
+REPLAY snow reward unchanged=true stars=2
+FRAMES all count=472 avg_fps=59.83 p95_ms=17.74 p99_ms=18.70 max_ms=31.10
+FRAMES group hits count=215 avg_fps=59.54 p95_ms=17.71 p99_ms=19.30 max_ms=31.10
+FRAMES alternate count=160 avg_fps=59.98 p95_ms=18.01 p99_ms=18.62 max_ms=18.70
+FRAMES original count=97 avg_fps=60.22 p95_ms=17.52 p99_ms=19.13 max_ms=19.13
+TOUR failures=0

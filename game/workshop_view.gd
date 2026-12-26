@@ -197,7 +197,7 @@ func _book() -> void:
 func _effects() -> void:
 	super._effects()
 	var cam:Camera3D=host.garden.camera
-	if host.game.impact_at>0 and host.phase==1:
+	if host.game.impact_at>0 and host.phase==1 and host.game.result==0:
 		var center:=Garden.spot(host.game.warning,0.062)
 		var boundary:=PackedVector2Array()
 		var remaining:float=(host.game.impact_at-host.game.tick)/60.0

@@ -1,0 +1,5 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+Search night plans=23 choice={ 150: "rain" } ticks=431
+Search double plans=97 choice={ 120: "ice", 241: "rain" } ticks=410
+Replay modes, checkpoints, skills and branches. Cases=25 seek comparisons=669 failures=0

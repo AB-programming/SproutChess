@@ -95,6 +95,10 @@ func start(scene: Node) -> void:
 	motion(Vector2(5,600))
 	await get_tree().process_frame
 	if OS.get_cmdline_user_args().has("--tour"):
+		if OS.get_cmdline_user_args().has("--replay"):
+			await replay()
+			save_and_quit()
+			return
 		if OS.get_cmdline_user_args().has("--spirits"):
 			await spirits()
 			save_and_quit()
@@ -194,6 +198,216 @@ func save_and_quit() -> void:
 	save_captures()
 	print("TOUR failures=",failures)
 	get_tree().quit(int(failures>0))
+
+func keypress(code:Key) -> void:
+	var e:=InputEventKey.new()
+	e.keycode=code
+	e.pressed=true
+	host._input(e)
+
+func scrub(tick:int) -> void:
+	var bar:Rect2=host.hud.SCRUB
+	var dest:=Vector2(bar.position.x+bar.size.x*tick/host.review.track.ticks,bar.get_center().y)
+	mouse(bar.get_center(),true)
+	motion(dest)
+	mouse(dest,false)
+	motion(Vector2(8,420))
+
+func replay() -> void:
+	var hud=host.hud
+	var t=host.trip
+	t.stage=1
+	t.night=true
+	t.pair(2,2)
+	host.enter_mode()
+	click(hud.MAIN.get_center())
+	var deadline:=Time.get_ticks_msec()+40000
+	while host.phase!=3 and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
+	var real=host.game
+	var saved:Dictionary=t.snapshot()
+	var reward:Dictionary=t.reward.duplicate(true)
+	check(host.phase==3 and real.result==2 and real.tick==450,"original night defeat")
+	await snap("replay-entry")
+	click(hud.REVIEW.get_center())
+	check(host.review!=null and host.game!=real,"separate replay board")
+	if failures>0: return
+	var r=host.review
+	check(r.original.result==real.result and r.original.ticks==real.tick,"pre-loss stats retained")
+	click(hud.PLAY.get_center())
+	check(not r.playing,"pause replay")
+	click(hud.NEXT.get_center())
+	check(host.game.tick==r.track.marks[0].tick,"next highlight")
+	click(hud.PREV.get_center())
+	check(host.game.tick==0,"previous highlight")
+	click(hud.moment(0).get_center())
+	check(host.game.tick==r.track.marks[0].tick,"jump from list")
+	scrub(174)
+	check(host.game.tick==174 and host.game.impact_at>0 and not r.playing,"scrub to meteor warning")
+	keypress(KEY_RIGHT)
+	check(host.game.tick==204,"half second step")
+	keypress(KEY_LEFT)
+	for frame in 4: await get_tree().process_frame
+	await snap("replay-night")
+	scrub(450)
+	check(host.game.result==2 and host.game.count(0)==0,"seek to original defeat")
+	click(hud.REPLAN.get_center())
+	check(host.game.tick==120 and host.game.casts==1 and r.preview,"reset to first spell")
+	check(host.pawns[2].visible and host.spirit.visible,"restore fallen units")
+	click(hud.spell(1).get_center())
+	check(r.playing and r.track.result==1 and r.track.ticks==418,"winning branch")
+	if failures>0: return
+	click(hud.RATE.get_center())
+	click(hud.RATE.get_center())
+	check(r.rate==0,"half speed")
+	category="alternate"
+	while host.game.tick<138 and Time.get_ticks_msec()<deadline: await get_tree().process_frame
+	await snap("replay-thunder")
+	click(hud.RATE.get_center())
+	while r.playing and Time.get_ticks_msec()<deadline: await get_tree().process_frame
+	category=""
+	check(host.game.result==1 and not r.playing and host.phase==1,"preview completes without settlement")
+	while host.elapsed-host.game.tick/60.0<0.6 and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
+	check(not host.pawns[5].visible,"last enemy fades out")
+	await snap("replay-win")
+	print("REPLAY original=",real.result," tick=",real.tick," alternate=",host.game.result," tick=",host.game.tick," orders=",r.track.orders)
+	click(hud.PLAY.get_center())
+	check(host.game.tick==0 and r.playing,"play again")
+	keypress(KEY_SPACE)
+	scrub(120)
+	keypress(KEY_Q)
+	check(r.track.orders=={120:"rain"},"replace thunder with rain")
+	click(hud.ORIGINAL.get_center())
+	check(not r.preview and r.track.orders.is_empty() and not r.playing,"restore timeline")
+	click(hud.RATE.get_center())
+	check(r.rate==2,"double speed")
+	click(hud.PLAY.get_center())
+	category="original"
+	while r.playing and Time.get_ticks_msec()<deadline: await get_tree().process_frame
+	category=""
+	check(host.game.result==2 and host.game.tick==450,"reproduce original")
+	keypress(KEY_ESCAPE)
+	check(host.game==real and host.phase==3 and host.review==null and saved==t.snapshot() and t.reward==reward,"loss unchanged")
+	if failures>0: return
+	click(hud.REVIEW.get_center())
+	click(hud.FIND.get_center())
+	click(hud.FIND.get_center())
+	check(not host.review.searching() and host.review.planner==null,"cancel plan search")
+	click(hud.FIND.get_center())
+	deadline=Time.get_ticks_msec()+12000
+	while host.review.searching() and Time.get_ticks_msec()<deadline: await get_tree().process_frame
+	check(host.review.preview and host.review.track.result==1 and host.can_bring_plan(),"discover alternative win")
+	if failures>0: return
+	print("REPLAY searched=",host.review.planner.tested," recommended=",host.review.track.orders," hp=",host.review.track.hp)
+	click(hud.PLAY.get_center())
+	await snap("replay-search")
+	click(hud.ORIGINAL.get_center())
+	click(hud.FIND.get_center())
+	check(host.review.preview and host.review.playing,"replay best plan")
+	click(hud.REPLAN.get_center())
+	keypress(KEY_E)
+	check(host.can_bring_plan(),"offer automatic retry on loss")
+	click(hud.BRING.get_center())
+	check(host.review==null and host.phase==0 and t.losses==1 and t.snapshot()==saved and host.planned=={120:"thunder"},"return to retry setup with plan")
+	if failures>0: return
+	for i in 14: await get_tree().process_frame
+	await snap("replay-plan")
+	click(hud.MAIN.get_center())
+	click(hud.SPEED.get_center())
+	deadline=Time.get_ticks_msec()+30000
+	while host.game.tick<55 and Time.get_ticks_msec()<deadline: await get_tree().process_frame
+	await snap("replay-auto")
+	while host.phase!=3 and Time.get_ticks_msec()<deadline: await get_tree().process_frame
+	check(host.game.orders=={120:"thunder"} and host.planned.is_empty() and t.attempts==2 and host.game.result==1,"auto execution once, even at 2x")
+	print("REPLAY retry at 2x orders=",host.game.orders," tick=",host.game.tick," result=",host.game.result," attempts=",t.attempts)
+	if failures>0: return
+	# Force a promotion in the real battle. Playback must still use the old level.
+	host.trip=host.Trek.new()
+	t=host.trip
+	t.pair(1,2)
+	t.book.affinity[1]=2
+	t.book.medals=[7,7,7,0,0,0]
+	t.gifts=[7]
+	host.enter_mode()
+	click(hud.MAIN.get_center())
+	click(hud.SPEED.get_center())
+	deadline=Time.get_ticks_msec()+30000
+	while host.phase!=3 and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
+		if host.phase==1 and host.game.tick>=host.game.ready_at and host.game.casts>0 and host.game.order=="":
+			keypress(KEY_R if host.game.casts==2 else KEY_E)
+	real=host.game
+	saved=t.snapshot()
+	reward=t.reward.duplicate(true)
+	check(real.result==1 and real.orders.size()==2 and t.book.affinity[1]==3,"win with two tactics")
+	click(hud.REVIEW.get_center())
+	if not host.review:
+		check(false,"open winning replay")
+		return
+	r=host.review
+	scrub(real.tick)
+	check(host.game.pet.power==18 and host.game.orders==real.orders and host.game.tick==real.tick,"replay before upgrade")
+	scrub(120)
+	keypress(KEY_R)
+	check(r.preview and r.track.orders=={120:"ice"},"drop later commands")
+	check(not host.can_bring_plan(),"no retries after a real victory")
+	scrub(123)
+	check(host.game.units[3].frozen>0,"freeze replay")
+	await snap("replay-ice")
+	click(hud.EXIT_REVIEW.get_center())
+	check(host.game==real and saved==t.snapshot() and reward==t.reward and host.phase==3,"no duplicate reward")
+	print("REPLAY reward retained=",saved==t.snapshot()," ability rank up=",t.book.affinity[1]," commands=",real.orders)
+	click(hud.MAIN.get_center())
+	check(host.popup=="gifts","original win keeps blessings")
+	host.trip=host.Trek.new()
+	host.enter_mode()
+	host.planned={210:"rain"}
+	click(hud.PLAN_SETUP.get_center())
+	check(host.planned.is_empty(),"cancel before the fight")
+	host.planned={210:"rain"}
+	click(hud.MAIN.get_center())
+	click(hud.PLAN_FIGHT.get_center())
+	check(host.planned.is_empty(),"cancel in combat")
+	host.planned={210:"rain"}
+	host.game.tick=120
+	keypress(KEY_E)
+	check(host.planned.is_empty() and host.game.order=="thunder","manual cast takes over")
+	host.planned={210:"rain"}
+	host.enter_mode()
+	check(host.planned.is_empty(),"clear plan on mode switch")
+	click(hud.ENTRY.get_center())
+	click(hud.MAP_PLAY.get_center())
+	click(hud.MAIN.get_center())
+	click(hud.SPEED.get_center())
+	deadline=Time.get_ticks_msec()+30000
+	while host.phase!=3 and Time.get_ticks_msec()<deadline: await get_tree().process_frame
+	saved=host.stored_trip.snapshot()
+	reward=host.trip.reward.duplicate(true)
+	click(hud.REVIEW.get_center())
+	check(host.review!=null and host.trip.snow_stage==0,"snow review")
+	if failures>0: return
+	click(hud.REPLAN.get_center())
+	keypress(KEY_E)
+	scrub(180)
+	click(hud.EXIT_REVIEW.get_center())
+	check(host.phase==3 and saved==host.stored_trip.snapshot() and host.trip.reward==reward,"snow star reward not duplicated")
+	print("REPLAY snow reward unchanged=",host.trip.reward==reward," stars=",host.trip.book.stars())
+	host.leave_side_mode()
+	click(hud.MODE.get_center())
+	click(hud.MAIN.get_center())
+	click(hud.SPEED.get_center())
+	deadline=Time.get_ticks_msec()+30000
+	while host.phase!=3 and Time.get_ticks_msec()<deadline: await get_tree().process_frame
+	click(hud.REVIEW.get_center())
+	check(host.review!=null and not host.on_trip,"drill replay")
+	if failures>0: return
+	scrub(180)
+	keypress(KEY_E)
+	check(not host.review.preview and hud.action(hud.FIND.get_center())=="","drill playback only")
+	keypress(KEY_ESCAPE)
+	check(host.phase==3 and saved==host.trip.snapshot(),"drill restoration")
+	if not capture and DisplayServer.get_name()!="headless": report_frames()
 
 func spirits() -> void:
 	var hud=host.hud

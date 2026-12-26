@@ -1,14 +1,26 @@
-# 芽芽棋境 v0.5 · 灵兽同行
+# 芽芽棋境 v0.6 · 时光沙漏
 
-[开发进度与历版完成清单](docs/开发进度.md) · [试玩说明](docs/试玩说明.txt) · [最新验收记录](docs/灵兽验收.md)
+[开发进度与历版完成清单](docs/开发进度.md) · [试玩说明](docs/试玩说明.txt) · [最新验收记录](docs/沙漏验收.md)
 
 Windows 离线 3D 养成自走棋原型。默认进入六关远征，也可从棋盘进入雪铃山径、无尽试炼或林间演练场。每次远征重新分配金币、培养等级、选择祝福。灵兽亲密度、星砂、熟练度、装备、伙伴战绩、试炼纪录和雪星会跨远征保留。没有账号、付费或联网功能。
 
 ## 试玩
 
-双击 `dist/SproutChess/SproutChess.exe`。也可以完整解压 `dist/SproutChess-v0.5-Win64.zip` 后双击其中的程序。保留同目录的 `.pck`。详见 [中文说明](docs/试玩说明.txt) 和 [本版验收记录](docs/灵兽验收.md)。
+双击 `dist/SproutChess/SproutChess.exe`。也可以完整解压 `dist/SproutChess-v0.6-Win64.zip` 后双击其中的程序。保留同目录的 `.pck`。详见 [中文说明](docs/试玩说明.txt) 和 [本版验收记录](docs/沙漏验收.md)。
 
 从伙伴营地挑选三人，用金币招募、升级，激活组合羁绊。过关选择祝福。左键拖蓝方，Esc 取消，空格开战或暂停，Q 施放春雨，E 施放落雷，F2 切换画质，F11 全屏。演练场里可对比两套预设站位，不会改变远征进度。
+
+### 时光沙漏
+
+在结算页点击「时光沙漏」，试试把原局的落雷换成救急的春雨。[夜巡回放](docs/夜巡回放.png) · [试演对比](docs/试演对比.png) · [带入重试](docs/战术计划.png)
+
+1. 拖动时间轴，或点击左侧关键事件跳转。空格播放或暂停，方向键左右各移动半秒，支持 0.5、1、2 倍速。点击施法事件会停在用掉次数之前。
+2. 在远征、雪境和试炼中，可以按 Q、E 或已解锁的 R 试放战术。更早的施法保留，从当前时刻起改用新选择。「重新选招」会清除试演里的施法安排，跳到第 2 秒。
+3. 「寻找胜机」抽样比较不同施法时间，包含不施法、原局方案和已解锁的战术。有双生花祝福时，还会尝试冷却结束后接第二招。推荐结果优先考虑胜负、胜局存活人数和剩余生命，不保证找到所有胜局。
+4. 「恢复原局」切回原回放。按 Esc 返回真实结算，胜负和奖励保持不变。演练场只提供回看。
+5. 远征或雪境失败、平局时，可将有施法的试演方案「带入重试」。返回布阵后确认开战，下一场会按游戏时间自动施放。点击紫色计划栏或成功手动施法，可取消剩余安排。远征重试加成和阵容变化可能改变结果。
+
+回放只在本次结算内提供。换模式、重开或退出游戏会清除临时计划。
 
 ### 灵兽同行
 
@@ -38,7 +50,7 @@ Windows 离线 3D 养成自走棋原型。默认进入六关远征，也可从�
 - 远征布阵时开启夜巡。敌方生命提高 25%，陨星会袭击扎堆的伙伴。胜利额外获得 2 星砂和 1 熟练度。
 - 在无尽试炼中任选三人，每 4 波夜巡、每 5 波菇王。每突破一波最高纪录奖励 1 星砂。失败、平局或退出后结束试炼，远征进度保持原样。
 
-游戏优先读取 `user://firefly-v5.save` 和备份，再按 v0.4、v0.3、v0.2 的顺序尝试迁移本机旧档。导入后另存为 v0.5 文件，各版本后续分别存档。直接从 v0.2 导入时每次历史通关补发 3 星砂，最多计算 100 次。
+v0.6 和 v0.5 共用 `user://firefly-v5.save` 及备份。如果都不可用，依次尝试迁移 v0.4、v0.3、v0.2 的本机旧档，保留迁移来源。直接从 v0.2 导入时每次历史通关补发 3 星砂，最多计算 100 次。
 
 ## 工程
 
@@ -50,6 +62,7 @@ Windows 离线 3D 养成自走棋原型。默认进入六关远征，也可从�
 | --- | --- |
 | `game/rules.gd` | 职业、属性、攻速、射程、双方站位、计时和落点合法性 |
 | `game/battle.gd` | 每秒 60 个逻辑步，广度优先寻路，预留起点和终点，弹丸与同一逻辑步命中结算 |
+| `game/replay.gd`、`replay_view.gd`、`tactic_search.gd` | 战斗回放、时间轴、试演、候选施法方案比较和重试计划面板 |
 | `game/familiar.gd`、`spirit_view.gd`、`spirit_model.gd`、`spirit_gallery.gd` | 灵兽技能和成长、选择与战报、三维模型和灵兽园展示 |
 | `game/main.gd` | 输入和布阵、战斗、最后一击停留、结算四个阶段 |
 | `game/expedition.gd` | 关卡、试炼波次、换人、等级、羁绊、祝福、结算和存档迁移 |
@@ -70,9 +83,10 @@ Windows 离线 3D 养成自走棋原型。默认进入六关远征，也可从�
 ./build.ps1
 ```
 
-换电脑时可以使用 `./build.ps1 -Godot 'D:/Godot/Godot_v4.5.1-stable_win64_console.exe'` 指定引擎路径。脚本依次运行规则、进度和无窗口自动试玩测试，导出程序、收集许可并打包。下列命令分别跑灵兽、雪境、远征、精致模式演练和流畅模式演练。测试会静音，不会覆盖玩家进度。
+换电脑时可以使用 `./build.ps1 -Godot 'D:/Godot/Godot_v4.5.1-stable_win64_console.exe'` 指定引擎路径。脚本依次运行规则、进度和无窗口自动试玩测试，导出程序、收集许可并打包。下列命令分别跑时光沙漏、灵兽、雪境、远征、精致模式演练和流畅模式演练。测试会静音，不会覆盖玩家进度。
 
 ```powershell
+./dist/SproutChess/SproutChess.exe --fullscreen --log-file "$PWD/artifacts/release-replay.log" -- --tour --replay --fast
 ./dist/SproutChess/SproutChess.exe --fullscreen --log-file "$PWD/artifacts/release-spirits.log" -- --tour --spirits --fast
 ./dist/SproutChess/SproutChess.exe --log-file "$PWD/artifacts/release-snow.log" -- --tour --snow --fast --capture
 ./dist/SproutChess/SproutChess.exe --log-file "$PWD/artifacts/release-tour.log" -- --tour --workshop --fast --capture

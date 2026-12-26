@@ -3,7 +3,8 @@ const R = preload("res://rules.gd")
 const Battle = preload("res://battle.gd")
 const Garden = preload("res://garden.gd")
 const Piece = preload("res://piece.gd")
-const HUD = preload("res://spirit_view.gd")
+const HUD = preload("res://replay_view.gd")
+const Replay=preload("res://replay.gd")
 const Familiar=preload("res://familiar.gd")
 const Snow=preload("res://snow.gd")
 const Showcase = preload("res://showcase.gd")
@@ -14,6 +15,11 @@ enum Phase {SETUP, FIGHT, FINISH, RESULT}
 var phase := Phase.SETUP
 var garden := Garden.new()
 var game := Battle.new()
+var round_setup:Dictionary
+var review:Replay
+var finished_game:Battle
+var finished_time:=0.0
+var planned:Dictionary={}
 var hud := HUD.new()
 var sounds := Chimes.new()
 var pawns := []
@@ -113,6 +119,7 @@ func leave_side_mode() -> void:
 	toast("已返回远征，原阵容已恢复")
 
 func enter_mode() -> void:
+	planned.clear()
 	popup=""
 	swapping=false
 	last_round={}
@@ -127,7 +134,8 @@ func rebuild() -> void:
 	garden.set_night(on_trip and trip.night)
 	garden.set_snow(trip.snow_stage)
 	if trip.snow_stage>=0: trip.cells=cells.duplicate()
-	game.reset(cells,trip.encounter() if on_trip else {})
+	round_setup=trip.encounter() if on_trip else {}
+	game.reset(cells,round_setup)
 	spirit.visible=game.pet.kind>=0
 	if spirit.visible:
 		spirit.display(trip.pet,Familiar.level(trip.book.affinity[trip.pet]))
@@ -196,70 +204,199 @@ func stats() -> Dictionary:
 		first = game.units[game.first_hit].spec.name
 	return {"first":first, "shots":game.units[2].attempts, "damage":game.units[2].dealt, "result":game.result}
 
+func _present_events(age:=0.0,quiet:=false) -> void:
+	for e in game.events:
+		match e.type:
+			"fire":
+				pawns[e.from].swing = maxf(0,1-age*3.6)
+				if game.units[e.from].spec.reach >= 2:
+					if not quiet: sounds.play("cast")
+			"spirit":
+				spirit.burst=maxf(0,1-age*1.8)
+				if not quiet: sounds.play(["flare","bubble","honey"][e.kind])
+				support_effects.append({"type":"spirit","kind":e.kind,"world":Garden.spot(e.pos,0.22),"time":elapsed})
+			"heal","revive","freeze","ward","absorb":
+				var u:=game.units[e.to]
+				support_effects.append({"type":e.type,"world":Garden.spot(u.pos(),0.66),"value":e.get("amount",0),"time":elapsed})
+			"ice","blizzard":
+				if not quiet: sounds.play("ice")
+				for target in game.units:
+					if target.hp>0 and target.side==int(e.type=="ice"):
+						support_effects.append({"type":"ice","world":Garden.spot(target.pos(),0.45),"time":elapsed})
+			"warn":
+				if not quiet: sounds.play("back")
+			"meteor":
+				if not quiet: sounds.play("clack")
+				support_effects.append({"type":"meteor","world":Garden.spot(e.pos,0.08),"time":elapsed})
+			"rain","thunder":
+				if not quiet: sounds.play("go")
+				for u in game.units:
+					if u.hp>0 and u.side==int(e.type=="thunder"):
+						support_effects.append({"type":e.type,"world":Garden.spot(u.pos(),0.15),"time":elapsed})
+			"wave":
+				support_effects.append({"type":"wave","world":Garden.spot(game.units[e.to].pos(),0.2),"time":elapsed,"boss":e.boss})
+			"hit":
+				var victim := game.units[e.to]
+				pawns[e.to].hurt = maxf(0,1-age*4.7)
+				var magic:bool=e.from<0 or game.units[e.from].spec.reach>=2
+				if not quiet: sounds.play("ping" if magic else "clack")
+				var recent:=false
+				for hit in fx:
+					if hit.to==e.to and elapsed-hit.time<0.22:
+						hit.amount+=e.damage
+						hit.magic=hit.magic or magic
+						hit.world=Garden.spot(victim.pos(),0.61)
+						recent=true
+						break
+				if not recent:
+					fx.append({"world":Garden.spot(victim.pos(),0.61), "time":elapsed,"amount":e.damage,"to":e.to,"magic":magic,"jitter":(e.from%3-1)*17})
+
 func _physics_process(_delta: float) -> void:
+	if review:
+		if review.searching():
+			review.planner.work(review.cells,review.setup)
+			if review.planner.done():
+				_seek(review.use_best())
+				review.playing=true
+			return
+		if not review.playing: return
+		review.fraction+=review.RATES[review.rate]
+		while review.fraction>=1.0 and review.playing:
+			review.fraction-=1.0
+			review.advance()
+			elapsed=game.tick/float(R.HZ)
+			_present_events()
+		return
 	if phase == Phase.FIGHT and not paused:
 		for _step in speed:
+			if planned.has(game.tick):
+				game.cast(planned[game.tick])
+				planned.erase(game.tick)
 			game.advance()
-			for e in game.events:
-				match e.type:
-					"fire":
-						pawns[e.from].swing = 1.0
-						if game.units[e.from].spec.reach >= 2:
-							sounds.play("cast")
-					"spirit":
-						spirit.burst=1
-						sounds.play(["flare","bubble","honey"][e.kind])
-						support_effects.append({"type":"spirit","kind":e.kind,"world":Garden.spot(e.pos,0.22),"time":elapsed})
-					"heal","revive","freeze","ward","absorb":
-						var u:=game.units[e.to]
-						support_effects.append({"type":e.type,"world":Garden.spot(u.pos(),0.66),"value":e.get("amount",0),"time":elapsed})
-					"ice","blizzard":
-						sounds.play("ice")
-						for target in game.units:
-							if target.hp>0 and target.side==int(e.type=="ice"):
-								support_effects.append({"type":"ice","world":Garden.spot(target.pos(),0.45),"time":elapsed})
-					"warn":
-						sounds.play("back")
-					"meteor":
-						sounds.play("clack")
-						support_effects.append({"type":"meteor","world":Garden.spot(e.pos,0.08),"time":elapsed})
-					"rain","thunder":
-						sounds.play("go")
-						for u in game.units:
-							if u.hp>0 and u.side==int(e.type=="thunder"):
-								support_effects.append({"type":e.type,"world":Garden.spot(u.pos(),0.15),"time":elapsed})
-					"wave":
-						support_effects.append({"type":"wave","world":Garden.spot(game.units[e.to].pos(),0.2),"time":elapsed,"boss":e.boss})
-					"hit":
-						var victim := game.units[e.to]
-						pawns[e.to].hurt = 1
-						var magic:bool=e.from<0 or game.units[e.from].spec.reach>=2
-						sounds.play("ping" if magic else "clack")
-						var recent:=false
-						for hit in fx:
-							if hit.to==e.to and elapsed-hit.time<0.22:
-								hit.amount+=e.damage
-								hit.magic=hit.magic or magic
-								hit.world=Garden.spot(victim.pos(),0.61)
-								recent=true
-								break
-						if not recent:
-							fx.append({"world":Garden.spot(victim.pos(),0.61), "time":elapsed,"amount":e.damage,"to":e.to,"magic":magic,"jitter":(e.from%3-1)*17})
-					"end":
-						phase = Phase.FINISH
-						finish_time = elapsed
-						if on_trip:
-							if trip.snow_stage>=0: trip.settle_snow(game)
-							else: trip.settle(game.result==Battle.Outcome.WIN,game.units)
-							save_trip()
-			if phase != Phase.FIGHT:
+			_present_events()
+			if game.result!=Battle.Outcome.LIVE:
+				planned.clear()
+				phase = Phase.FINISH
+				finish_time = elapsed
+				if on_trip:
+					if trip.snow_stage>=0: trip.settle_snow(game)
+					else: trip.settle(game.result==Battle.Outcome.WIN,game.units)
+					save_trip()
 				break
+
+func _review_event(age:float) -> void:
+	elapsed=game.tick/float(R.HZ)
+	_present_events(age,true)
+
+func _show_positions() -> void:
+	for u in game.units:
+		var p=pawns[u.id]
+		p.position=Garden.spot(u.pos())
+		p.scale=Vector3.ONE*0.84
+		p.visible=u.hp>0
+		p.facing=PI if u.side==0 and review else 0.0
+		if review and u.target>=0:
+			var d:Vector2=game.units[u.target].pos()-u.pos()
+			if u.steps>0: d=Vector2(u.dest-u.cell)
+			if d.length_squared()>0.001: p.facing=atan2(d.x,d.y)
+		p.body.rotation.y=p.facing
+		p.animate(u,0,elapsed,false,false)
+	if game.pet.kind>=0:
+		var burst:float=spirit.burst
+		_follow_spirit(1.0)
+		spirit.burst=burst
+		spirit.animate(elapsed,0)
+
+func _seek(tick:int) -> void:
+	sounds.stop_all()
+	fx.clear()
+	support_effects.clear()
+	for p in pawns: p.reset()
+	spirit.burst=0.0
+	review.seek(tick,_review_event)
+	elapsed=game.tick/float(R.HZ)
+	_show_positions()
+
+func _open_review() -> void:
+	if phase!=Phase.RESULT or review: return
+	finished_game=game
+	finished_time=elapsed
+	review=Replay.new(cells,round_setup,game.orders)
+	game=review.cursor
+	phase=Phase.FIGHT
+	_seek(0)
+	review.playing=true
+
+func _close_review() -> void:
+	review=null
+	game=finished_game
+	finished_game=null
+	phase=Phase.RESULT
+	elapsed=finished_time
+	pressed=""
+	fx.clear()
+	support_effects.clear()
+	sounds.stop_all()
+	for p in pawns: p.reset()
+	spirit.burst=0.0
+	_show_positions()
+
+func can_bring_plan() -> bool:
+	if not review or review.searching() or not review.preview or review.track.orders.is_empty(): return false
+	return on_trip and trip.trial_wave==0 and finished_game.result in [Battle.Outcome.LOSS,Battle.Outcome.DRAW]
+
+func _review_action(key:String) -> void:
+	if review.searching():
+		review.planner=null
+		if key=="find": return
+	match key:
+		"exit_review": _close_review()
+		"find":
+			if review.planner:
+				_seek(review.use_best())
+				review.playing=true
+			else: review.find_plan()
+		"bring":
+			if not can_bring_plan(): return
+			var plan:Dictionary=review.track.orders.duplicate()
+			_close_review()
+			command("main")
+			planned=plan
+			toast("已带入试演战术")
+		"play":
+			if game.result!=Battle.Outcome.LIVE: _seek(0)
+			review.playing=not review.playing
+		"rate": review.rate=(review.rate+1)%review.RATES.size()
+		"earlier": _seek(game.tick-R.HZ/2)
+		"later": _seek(game.tick+R.HZ/2)
+		"prev","next": _seek(review.adjacent(1 if key=="next" else -1))
+		"original":
+			review.restore_original()
+			_seek(game.tick)
+		"replan":
+			if not on_trip: return
+			review.clear_spells()
+			_seek(2*R.HZ)
+		"rain","thunder","ice":
+			if review.branch(key):
+				_seek(game.tick)
+				review.playing=true
+		_:
+			if key.begins_with("jump_"): _seek(key.trim_prefix("jump_").to_int())
 
 func _process(dt: float) -> void:
 	clock+=dt
 	if paused:
 		dt=0
-	elapsed += dt
+	if review:
+		if game.result!=Battle.Outcome.LIVE:
+			# Allow the last impact to fade without advancing the simulation.
+			dt=minf(dt,maxf(0,game.tick/float(R.HZ)+0.95-elapsed))
+			elapsed+=dt
+		else:
+			dt=dt*review.RATES[review.rate] if review.playing else 0.0
+	else:
+		elapsed += dt
 	if phase==Phase.FINISH and elapsed-finish_time > 0.98:
 		phase = Phase.RESULT
 		sounds.play(["go","win","loss","draw"][game.result])
@@ -297,7 +434,7 @@ func _process(dt: float) -> void:
 			elif u.hp>0:
 				p.facing = 0.0
 		if u.frozen==0 or u.hp==0 or phase!=Phase.FIGHT:
-			p.animate(u,dt*speed,elapsed,u.id==held,phase==Phase.RESULT and game.result!=Battle.Outcome.DRAW and u.hp>0)
+			p.animate(u,dt if review else dt*speed,elapsed,u.id==held,phase==Phase.RESULT and game.result!=Battle.Outcome.DRAW and u.hp>0)
 	if game.pet.kind>=0: _follow_spirit(dt)
 	while not fx.is_empty() and elapsed-fx[0].time>0.83:
 		fx.pop_front()
@@ -487,9 +624,19 @@ func _camp_action(key: String) -> void:
 	sounds.play("pick")
 
 func command(key: String) -> void:
+	if review and key not in ["screen","sound","quality"]:
+		_review_action(key)
+		return
+	if key=="review":
+		_open_review()
+		return
 	if key=="main" and popup!="":
 		return
 	match key:
+		"cancel_plan":
+			planned.clear()
+			sounds.play("back")
+			toast("已取消自动施法")
 		"mode":
 			if phase!=Phase.SETUP or held>=0:
 				return
@@ -510,7 +657,9 @@ func command(key: String) -> void:
 		"rain","thunder","ice":
 			if phase==Phase.FIGHT and on_trip and not paused:
 				if key=="ice" and not game.ice: return
-				if not game.cast(key) and game.casts>0:
+				if game.cast(key):
+					planned.clear()
+				elif game.casts>0:
 					toast("战术正在蓄力")
 		"deploy":
 			trip.cells=Trek.START.duplicate()
@@ -564,10 +713,30 @@ func command(key: String) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if review: review.scrubbing=false
 		pressed = ""
 		release_piece(true)
 
 func _input(e: InputEvent) -> void:
+	if review:
+		if e is InputEventKey and e.pressed and not e.echo:
+			var shortcuts:={KEY_ESCAPE:"exit_review",KEY_P:"play",KEY_SPACE:"play",KEY_ENTER:"play",KEY_LEFT:"earlier",KEY_RIGHT:"later",KEY_Q:"rain",KEY_E:"thunder",KEY_R:"ice",KEY_F2:"quality",KEY_F11:"screen"}
+			if shortcuts.has(e.keycode): command(shortcuts[e.keycode])
+			return
+		if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
+			if e.pressed and hud.SCRUB.has_point(e.position):
+				pressed=""
+				review.scrubbing=true
+			if review.scrubbing:
+				pointer=e.position
+				_seek(hud.tick_at(pointer))
+				if not e.pressed: review.scrubbing=false
+				return
+		if e is InputEventMouseMotion and review.scrubbing:
+			pointer=e.position
+			var position_tick:int=hud.tick_at(pointer)
+			if position_tick!=game.tick: _seek(position_tick)
+			return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode==KEY_ESCAPE:
 			pressed = ""

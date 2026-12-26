@@ -46,6 +46,7 @@ var first_tick := -1
 var expedition := false
 var casts := 0
 var order := ""
+var orders:Dictionary={}
 var ready_at := 120
 var night := false
 var ice := false
@@ -62,6 +63,7 @@ func reset(cells: Array, encounter: Dictionary = {}) -> void:
 	pet=Familiar.new(encounter)
 	impact_at=0
 	order = ""
+	orders.clear()
 	ready_at = 120
 	units.clear()
 	bolts.clear()
@@ -83,6 +85,7 @@ func cast(key: String) -> bool:
 	if result!=Outcome.LIVE or casts==0 or tick<ready_at or not order.is_empty() or key not in ["rain","thunder","ice"]:
 		return false
 	order=key
+	orders[tick]=key
 	return true
 
 func _heal(from: Unit, recipient: Unit, value: int) -> void:

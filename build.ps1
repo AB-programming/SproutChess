@@ -17,6 +17,9 @@ Invoke-SproutGodot 'campaign' @('-s', 'tests/campaign.gd')
 Invoke-SproutGodot 'collection' @('-s','tests/collection.gd')
 Invoke-SproutGodot 'winter' @('-s','tests/snow.gd')
 Invoke-SproutGodot 'familiars' @('-s','tests/familiars.gd')
+Invoke-SproutGodot 'replays' @('-s','tests/replays.gd')
+Invoke-SproutGodot 'replay-tour' @('--fixed-fps','60','--quit-after','5000','--','--tour','--fast','--replay')
+if (-not (Select-String -LiteralPath (Join-Path $reports 'replay-tour.log') -Pattern 'TOUR failures=0')) { throw 'Incomplete replay test' }
 Invoke-SproutGodot 'spirit-tour' @('--fixed-fps','60','--quit-after','5000','--','--tour','--fast','--spirits')
 if (-not (Select-String -LiteralPath (Join-Path $reports 'spirit-tour.log') -Pattern 'TOUR failures=0')) { throw 'Incomplete spirits test' }
 Invoke-SproutGodot 'snow-tour' @('--fixed-fps','60','--quit-after','5000','--','--tour','--fast','--snow')
@@ -29,4 +32,4 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docs/试玩说明.txt') -Destin
 $files = foreach ($file in 'SproutChess.exe','SproutChess.pck','Godot-LICENSES.txt','试玩说明.txt') {
     Join-Path $build $file
 }
-Compress-Archive -LiteralPath $files -DestinationPath (Join-Path $PSScriptRoot 'dist/SproutChess-v0.5-Win64.zip') -Force
+Compress-Archive -LiteralPath $files -DestinationPath (Join-Path $PSScriptRoot 'dist/SproutChess-v0.6-Win64.zip') -Force

@@ -83,7 +83,7 @@ func _txt(t: String,p: Vector2,sz:=22,c:=PAPER,strong:=true,stroke:=0) -> void:
 	var dim := font.get_string_size(t,HORIZONTAL_ALIGNMENT_LEFT,-1,sz)
 	var at := (p + Vector2(-dim.x*0.5,(font.get_ascent(sz)-font.get_descent(sz))*0.5)).round()
 	if stroke>0:
-		draw_string_outline(font,at,t,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,stroke,Color("122f3b"))
+		draw_string_outline(font,at,t,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,stroke,Color(Color("122f3b"),c.a))
 	draw_string(font,at,t,HORIZONTAL_ALIGNMENT_LEFT,-1,sz,c)
 
 func _star(p: Vector2,r: float,c: Color, n:=4, rot:=0.0) -> void:
