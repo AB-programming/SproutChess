@@ -1,14 +1,30 @@
-# 芽芽棋境 v0.6 · 时光沙漏
+# 芽芽棋境 v0.7 · 棋盘外观
 
-[开发进度与历版完成清单](docs/开发进度.md) · [试玩说明](docs/试玩说明.txt) · [最新验收记录](docs/沙漏验收.md)
+[开发进度与历版完成清单](docs/开发进度.md) · [试玩说明](docs/试玩说明.txt) · [最新验收记录](docs/外观验收.md)
 
 Windows 离线 3D 养成自走棋原型。默认进入六关远征，也可从棋盘进入雪铃山径、无尽试炼或林间演练场。每次远征重新分配金币、培养等级、选择祝福。灵兽亲密度、星砂、熟练度、装备、伙伴战绩、试炼纪录和雪星会跨远征保留。没有账号、付费或联网功能。
 
 ## 试玩
 
-双击 `dist/SproutChess/SproutChess.exe`。也可以完整解压 `dist/SproutChess-v0.6-Win64.zip` 后双击其中的程序。保留同目录的 `.pck`。详见 [中文说明](docs/试玩说明.txt) 和 [本版验收记录](docs/沙漏验收.md)。
+双击 `dist/SproutChess/SproutChess.exe`。也可以完整解压 `dist/SproutChess-v0.7-Win64.zip` 后双击其中的程序。保留同目录的 `.pck`。详见 [中文说明](docs/试玩说明.txt) 和 [本版验收记录](docs/外观验收.md)。
 
 从伙伴营地挑选三人，用金币招募、升级，激活组合羁绊。过关选择祝福。左键拖蓝方，Esc 取消，空格开战或暂停，Q 施放春雨，E 施放落雷，F2 切换画质，F11 全屏。演练场里可对比两套预设站位，不会改变远征进度。
+
+### 棋盘外观
+
+在布阵页按 **F3** 或点击「开始战斗」右侧的「棋盘外观」。左边选场景，右边选棋格配色和飘落特效。可随机搭配，Esc 放弃预览，点击「保存外观」记住选择。若想恢复自动切换，先点「恢复默认」再保存。
+
+| 想看的画面 | 左侧场景 | 右侧配色 |
+| --- | --- | --- |
+| [蓝紫色夜景](docs/普通难度月夜.png) | 星灯月夜 | 跟随场景 |
+| 只把地面换成蓝紫色 | 晴日溪谷 | 暮蓝 |
+| [樱花、红桥和锦鲤](docs/樱雨花庭.png) | 樱雨花庭 | 跟随场景 |
+| [旋转风车与南瓜田](docs/金穗风车.png) | 金穗风车 | 跟随场景 |
+| 保留关卡特色 | 跟随关卡 | 跟随场景 |
+
+外观只影响画面。想挑战更强的敌人、躲避陨星并获得额外奖励，需要在远征布阵页右下角开启夜巡。实际夜巡时，左上角的关卡名旁会显示「夜巡」。雪境的符文格始终按关卡生效。
+
+按 **F4** 进入纯净预览，点击或按 Esc 恢复。战斗仍会继续，可先按空格暂停。按 **F8** 保存无界面的 PNG，或从[外观页](docs/棋盘外观.png)点击「保存照片」。点击「打开相册」可查看本机照片。设置和相册分别位于 `user://board-style.cfg`、`user://相册`，独立于远征存档。
 
 ### 时光沙漏
 
@@ -50,7 +66,7 @@ Windows 离线 3D 养成自走棋原型。默认进入六关远征，也可从�
 - 远征布阵时开启夜巡。敌方生命提高 25%，陨星会袭击扎堆的伙伴。胜利额外获得 2 星砂和 1 熟练度。
 - 在无尽试炼中任选三人，每 4 波夜巡、每 5 波菇王。每突破一波最高纪录奖励 1 星砂。失败、平局或退出后结束试炼，远征进度保持原样。
 
-v0.6 和 v0.5 共用 `user://firefly-v5.save` 及备份。如果都不可用，依次尝试迁移 v0.4、v0.3、v0.2 的本机旧档，保留迁移来源。直接从 v0.2 导入时每次历史通关补发 3 星砂，最多计算 100 次。
+v0.7、v0.6 和 v0.5 共用 `user://firefly-v5.save` 及备份。如果都不可用，依次尝试迁移 v0.4、v0.3、v0.2 的本机旧档，保留迁移来源。直接从 v0.2 导入时每次历史通关补发 3 星砂，最多计算 100 次。
 
 ## 工程
 
@@ -71,6 +87,7 @@ v0.6 和 v0.5 共用 `user://firefly-v5.save` 及备份。如果都不可用，�
 | `game/showcase.gd`、`workshop_view.gd` | 3D 伙伴展示、工坊、装备交互和夜巡预警 |
 | `game/journey_view.gd` | 营地、敌情预览、战报、战术反馈、远征手册和通关界面 |
 | `game/shapes.gd`、`garden.gd`、`piece.gd` | 程序化三维造型、林地和棋盘缓存、分部关节动画和灯光 |
+| `game/board_style.gd`、`seasons.gd`、`style_view.gd` | 本机外观偏好、樱花庭院、风车农场、场景与棋格预览 |
 | `game/hud.gd`、`chimes.gd` | 中文界面、血条、弹道和程序合成短音效 |
 | `game/tests` | 无界面的规则测试与有画面的自动试玩 |
 | `tests/licenses.gd` | 从引擎生成 Godot 和随附组件许可清单 |
@@ -83,9 +100,10 @@ v0.6 和 v0.5 共用 `user://firefly-v5.save` 及备份。如果都不可用，�
 ./build.ps1
 ```
 
-换电脑时可以使用 `./build.ps1 -Godot 'D:/Godot/Godot_v4.5.1-stable_win64_console.exe'` 指定引擎路径。脚本依次运行规则、进度和无窗口自动试玩测试，导出程序、收集许可并打包。下列命令分别跑时光沙漏、灵兽、雪境、远征、精致模式演练和流畅模式演练。测试会静音，不会覆盖玩家进度。
+换电脑时可以使用 `./build.ps1 -Godot 'D:/Godot/Godot_v4.5.1-stable_win64_console.exe'` 指定引擎路径。脚本依次运行规则、进度和无窗口自动试玩测试，导出程序、收集许可并打包。下列命令分别跑棋盘外观、时光沙漏、灵兽、雪境、远征、精致模式演练和流畅模式演练。测试会静音，不会覆盖玩家进度或外观偏好。
 
 ```powershell
+./dist/SproutChess/SproutChess.exe --fullscreen --log-file "$PWD/artifacts/release-style.log" -- --tour --style --fast
 ./dist/SproutChess/SproutChess.exe --fullscreen --log-file "$PWD/artifacts/release-replay.log" -- --tour --replay --fast
 ./dist/SproutChess/SproutChess.exe --fullscreen --log-file "$PWD/artifacts/release-spirits.log" -- --tour --spirits --fast
 ./dist/SproutChess/SproutChess.exe --log-file "$PWD/artifacts/release-snow.log" -- --tour --snow --fast --capture

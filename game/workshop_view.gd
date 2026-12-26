@@ -74,7 +74,7 @@ func _presets() -> void:
 		for i in 8:
 			var n:=Vector2.UP.rotated(i*TAU/8)
 			draw_line(p+n*14,p+n*17,GOLD,2,true)
-	_txt("夜巡中  ·  切回白昼" if active else "开启夜巡   +2 星砂",Vector2(1451,675),20,GOLD)
+	_txt("夜巡中  ·  点击关闭" if active else "开启夜巡   +2 星砂",Vector2(1451,675),20,GOLD)
 	_txt("敌方生命 +25%  ·  陨星来袭",Vector2(1436,713),17,PAPER,false)
 	if active or hot:
 		_panel(Rect2(488,745,624,44),Color("241f45ef"),18,VIOLET,1)

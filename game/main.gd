@@ -3,7 +3,18 @@ const R = preload("res://rules.gd")
 const Battle = preload("res://battle.gd")
 const Garden = preload("res://garden.gd")
 const Piece = preload("res://piece.gd")
-const HUD = preload("res://replay_view.gd")
+const HUD = preload("res://style_view.gd")
+const Style=preload("res://board_style.gd")
+const ALBUM:="user://相册"
+var appearance:=Style.new()
+var draft:Style
+var clean:=false
+var taking_photo:=false
+var photo_note:=""
+var photo_until:=0.0
+var photo_file:=""
+var style_error:=false
+var style_rng:=RandomNumberGenerator.new()
 const Replay=preload("res://replay.gd")
 const Familiar=preload("res://familiar.gd")
 const Snow=preload("res://snow.gd")
@@ -67,6 +78,7 @@ func _ready() -> void:
 	on_trip=not args.has("--verify")
 	if not sandbox_test:
 		trip.restore()
+		appearance.restore()
 	elif args.has("--tour"):
 		trip.token=0
 	add_child(garden)
@@ -131,8 +143,7 @@ func enter_mode() -> void:
 			popup="gifts"
 
 func rebuild() -> void:
-	garden.set_night(on_trip and trip.night)
-	garden.set_snow(trip.snow_stage)
+	garden.display(appearance,on_trip and trip.night,trip.snow_stage)
 	if trip.snow_stage>=0: trip.cells=cells.duplicate()
 	round_setup=trip.encounter() if on_trip else {}
 	game.reset(cells,round_setup)
@@ -398,6 +409,7 @@ func _process(dt: float) -> void:
 	else:
 		elapsed += dt
 	if phase==Phase.FINISH and elapsed-finish_time > 0.98:
+		clean=false
 		phase = Phase.RESULT
 		sounds.play(["go","win","loss","draw"][game.result])
 	if phase==Phase.SETUP and held<0:
@@ -405,7 +417,7 @@ func _process(dt: float) -> void:
 	var cursor := Input.CURSOR_ARROW
 	if held>=0:
 		cursor = Input.CURSOR_DRAG
-	elif over>=0 or hud.action(pointer)!="":
+	elif not clean and (over>=0 or hud.action(pointer)!=""):
 		cursor = Input.CURSOR_POINTING_HAND
 	if Input.get_current_cursor_shape()!=cursor:
 		Input.set_default_cursor_shape(cursor)
@@ -465,7 +477,7 @@ func _follow_spirit(dt:float) -> void:
 	spirit.animate(elapsed,dt)
 
 func pick(pos: Vector2) -> int:
-	if phase!=Phase.SETUP or popup!="" or hud.action(pos)!="":
+	if clean or taking_photo or phase!=Phase.SETUP or popup!="" or hud.action(pos)!="":
 		return -1
 	var selected := -1
 	var best := 1.0
@@ -606,7 +618,7 @@ func _camp_action(key: String) -> void:
 		trip.night=not trip.night
 		arrange(cells)
 		save_trip()
-		toast("夜巡开启   ·   注意陨星" if trip.night else "已返回白昼")
+		toast("夜巡开启   ·   注意陨星" if trip.night else "夜巡已关闭")
 	elif key=="turn":
 		if not was_moved: model.play()
 	elif key=="bonds":
@@ -623,7 +635,83 @@ func _camp_action(key: String) -> void:
 		swapping=false
 	sounds.play("pick")
 
+func _style_action(key:String) -> void:
+	if phase!=Phase.SETUP or held>=0: return
+	if key=="style" and popup=="":
+		draft=appearance.copy()
+		style_error=false
+		popup="style"
+		over=-1
+		sounds.play("pick")
+		return
+	if popup!="style": return
+	if key=="style_cancel" or key=="style_apply":
+		if key=="style_apply":
+			if not sandbox_test and not draft.save():
+				style_error=true
+				return
+			appearance=draft
+			toast("已保存棋盘外观")
+		draft=null
+		popup=""
+		garden.display(appearance,on_trip and trip.night,trip.snow_stage)
+		sounds.play("honey" if key=="style_apply" else "back")
+		return
+	if key.begins_with("style_scene_"): draft.landscape=key.trim_prefix("style_scene_").to_int()
+	elif key.begins_with("style_tiles_"): draft.tiles=key.trim_prefix("style_tiles_").to_int()
+	elif key=="style_weather": draft.weather=not draft.weather
+	elif key=="style_reset": draft=Style.new()
+	elif key=="style_random":
+		var index:=style_rng.randi_range(1,Style.NAMES.size()-2)
+		if index>=garden.scene_id: index+=1
+		draft.landscape=index
+		draft.tiles=style_rng.randi_range(0,Style.TILES.size()-1)
+	else: return
+	garden.display(draft,on_trip and trip.night,trip.snow_stage)
+	sounds.play("pick")
+
+func _take_photo() -> void:
+	if taking_photo or held>=0 or popup not in ["","style"]: return
+	if sandbox_test and not OS.get_cmdline_user_args().has("--capture"): return
+	if DisplayServer.get_name()=="headless": return
+	var directory:=ProjectSettings.globalize_path(ALBUM)
+	if sandbox_test:
+		directory=OS.get_executable_path().get_base_dir()+"/checks" if OS.has_feature("template") else ProjectSettings.globalize_path("res://../artifacts")
+	taking_photo=true
+	pressed=""
+	over=-1
+	for p in pawns: p.highlight(false)
+	hud.queue_redraw()
+	await RenderingServer.frame_post_draw
+	var shot:=get_viewport().get_texture().get_image()
+	var name:="芽芽棋境-"+Time.get_datetime_string_from_system().replace(":","-")+"-"+str(Time.get_ticks_msec())+".png"
+	photo_file=directory.path_join(name)
+	var ok:=DirAccess.make_dir_recursive_absolute(directory)==OK and shot.save_png(photo_file)==OK
+	photo_note="照片已保存到相册" if ok else "照片保存失败，请检查写入权限"
+	photo_until=clock+2.0
+	taking_photo=false
+	hud.queue_redraw()
+	if ok: sounds.play("bubble")
+
 func command(key: String) -> void:
+	if key.begins_with("style"):
+		_style_action(key)
+		return
+	if key=="photo":
+		_take_photo()
+		return
+	if key=="album" and popup=="style" and not sandbox_test:
+		var folder:=ProjectSettings.globalize_path(ALBUM)
+		if DirAccess.make_dir_recursive_absolute(folder)!=OK or OS.shell_open(folder)!=OK:
+			photo_note="无法打开本机相册"
+			photo_until=clock+2.0
+		return
+	if key=="clean":
+		if held<0 and popup in ["","style"] and (not review or not review.scrubbing):
+			clean=not clean
+			over=-1
+			pressed=""
+		return
 	if review and key not in ["screen","sound","quality"]:
 		_review_action(key)
 		return
@@ -718,6 +806,21 @@ func _notification(what: int) -> void:
 		release_piece(true)
 
 func _input(e: InputEvent) -> void:
+	if taking_photo: return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F8:
+		command("photo")
+		return
+	if clean:
+		if (e is InputEventKey and e.pressed and e.keycode in [KEY_ESCAPE,KEY_F4]) or (e is InputEventMouseButton and e.pressed):
+			command("clean")
+		return
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_F4 and not e.alt_pressed:
+			command("clean")
+			return
+		if e.keycode==KEY_F3 or (e.keycode==KEY_ESCAPE and popup=="style"):
+			command("style_cancel" if popup=="style" else "style")
+			return
 	if review:
 		if e is InputEventKey and e.pressed and not e.echo:
 			var shortcuts:={KEY_ESCAPE:"exit_review",KEY_P:"play",KEY_SPACE:"play",KEY_ENTER:"play",KEY_LEFT:"earlier",KEY_RIGHT:"later",KEY_Q:"rain",KEY_E:"thunder",KEY_R:"ice",KEY_F2:"quality",KEY_F11:"screen"}

@@ -1,6 +1,15 @@
 extends Node3D
 const S = preload("res://shapes.gd")
 const R = preload("res://rules.gd")
+const Style=preload("res://board_style.gd")
+const Seasons=preload("res://seasons.gd")
+var style:=Style.new()
+var scene_id:=Style.DAY
+var palette_id:=Style.DAY
+var forest_cache:SubViewport
+var landscapes:Dictionary={}
+var rotors:=[]
+var mills:Node3D
 
 const GOLD := Color("ffc15b")
 const TEAL := Color("26d3c4")
@@ -100,6 +109,8 @@ func _ready() -> void:
 # Render the fixed forest once per window size.
 func _cache_forest(sun: DirectionalLight3D, rim: DirectionalLight3D, env: Environment) -> void:
 	var forest := SubViewport.new()
+	forest_cache=forest
+	landscapes[Style.DAY]=deco
 	forest.world_3d = World3D.new()
 	forest.msaa_3d = Viewport.MSAA_2X
 	add_child(forest)
@@ -164,27 +175,40 @@ func _refresh_board() -> void:
 	board_rim.light_energy=moonlight.light_energy
 	board_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 
-func set_night(enabled: bool) -> void:
-	if enabled==nocturnal: return
-	nocturnal=enabled
-	_palette()
-
-func set_snow(stage:int) -> void:
-	if stage<0 and not snow: return
-	if not snow:
+func display(preference:Style,night:bool,stage:int) -> void:
+	var chosen:=preference.scene_for(night,stage)
+	var colorset:=preference.palette_for(chosen)
+	var refresh:=chosen!=scene_id or palette_id!=colorset or style.weather!=preference.weather
+	nocturnal=night
+	style=preference.copy()
+	scene_id=chosen
+	palette_id=colorset
+	if not snow and (stage>=0 or chosen==Style.WINTER):
 		snow=preload("res://snow_field.gd").new()
 		add_child(snow)
-	if stage!=snow.stage:
+	if snow:
 		snow.configure(stage)
-		_palette()
+		snow.visible=stage>=0 or scene_id==Style.WINTER
+		snow.decor.visible=scene_id==Style.WINTER
 	show_runes(stage>=0)
+	if refresh: _palette()
 
 func show_runes(active:bool) -> void:
 	if snow: snow.runes.visible=active
 
 func _palette() -> void:
-	var cold:bool=snow!=null and snow.visible
-	var enabled:=nocturnal and not cold
+	var cold:=scene_id==Style.WINTER
+	var enabled:=scene_id==Style.NIGHT
+	var custom:=scene_id in [Style.BLOSSOM,Style.HARVEST]
+	var key:=scene_id if custom else Style.DAY
+	var changed:bool=not landscapes.has(key) or not landscapes[key].visible
+	if not landscapes.has(key):
+		landscapes[key]=Seasons.new().build(forest_cache,key)
+	if scene_id==Style.HARVEST and not mills: mills=Seasons.new().mills(self,rotors)
+	if mills: mills.visible=scene_id==Style.HARVEST
+	if changed:
+		for id in landscapes: landscapes[id].visible=(id==key)
+		forest_cache.render_target_update_mode=SubViewport.UPDATE_ONCE
 	forest_art.material=snow.winter if cold else null
 	forest_art.modulate=Color("6258b5") if enabled else Color.WHITE
 	lamps.visible=enabled
@@ -196,14 +220,27 @@ func _palette() -> void:
 		key_light.light_color=Color("e6f6ff")
 		moonlight.light_color=Color("c29eff")
 		moonlight.light_energy=0.55
+	elif custom:
+		key_light.light_color=Color("ffeded") if scene_id==Style.BLOSSOM else Color("ffe5bd")
+		moonlight.light_color=Color("ffbde2") if scene_id==Style.BLOSSOM else Color("ffb76b")
+		moonlight.light_energy=0.42
+	var palette:Array=Style.PALETTES[palette_id]
 	for cell:Vector2i in colors:
 		var idx: int=(cell.x+cell.y)%2
-		var palette:=["f4dfb8","dbb48a","c8e5c6","96c9b4"]
-		if enabled: palette=["ac8dba","8473ab","65acbc","5083a7"]
-		if cold: palette=["f4e5ed","dbbcda","afdcf6","7abbe2"]
 		colors[cell]=Color(palette[idx+(2 if cell.y>=3 else 0)])
+		tiles[cell].material_override=S.paint(colors[cell])
 	for bit in petals:
-		bit[0].scale=Vector3(0.072,0.081,0.072) if enabled else Vector3(0.035,0.052,0.035)
+		var mesh:MeshInstance3D=bit[0]
+		mesh.visible=style.weather and not cold
+		if custom:
+			mesh.scale=Vector3(0.073,0.029,0.133)
+			var tint:=Color("ffe6f8") if scene_id==Style.BLOSSOM else Color("ffb22e")
+			if bit[3]>PI: tint=Color("ff98c3") if scene_id==Style.BLOSSOM else Color("e1511a")
+			mesh.material_override=S.paint(tint,0.33)
+		else:
+			mesh.rotation=Vector3.ZERO
+			mesh.scale=Vector3(0.072,0.081,0.072) if enabled else Vector3(0.035,0.052,0.035)
+			mesh.material_override=S.paint(Color("fff899"),1.35)
 	_refresh_board()
 
 func performance_mode(fast: bool) -> void:
@@ -216,11 +253,18 @@ func performance_mode(fast: bool) -> void:
 
 func _process(_delta: float) -> void:
 	var t := Time.get_ticks_msec()*0.001
+	if mills and mills.visible:
+		for rotor in rotors: rotor.rotation.z=t*0.84
+	if not style.weather or scene_id==Style.WINTER: return
 	for item in petals:
-		if snow and snow.visible:
-			item[0].visible=false
-			continue
 		var phase: float = t*0.62 + item[3]
+		if scene_id in [Style.BLOSSOM,Style.HARVEST]:
+			var leaf:MeshInstance3D=item[0]
+			var h:float=fposmod(3.8-t*0.58-item[3],3.8)-0.7
+			leaf.position=Vector3(item[1]*0.86+0.54*sin(phase),h,item[2]+0.39*cos(phase))
+			leaf.rotation=Vector3(t*2.2+item[3],phase,0.6*sin(phase*2.4))
+			leaf.visible=h>0.05
+			continue
 		item[0].position = Vector3(item[1]+0.3*sin(phase),0.46+0.59*sin(phase*1.5),item[2]+0.17*cos(phase))
 		item[0].visible = cos(phase)>-0.55
 
@@ -235,7 +279,7 @@ func _board() -> void:
 		for x in R.SIZE:
 			var cell := Vector2i(x,y)
 			var tint := (x+y)%2
-			var c := Color((["f4dfb8","dbb48a"] if y < 3 else ["c8e5c6","96c9b4"])[tint])
+			var c := Color(Style.PALETTES[Style.DAY][tint+(2 if y>=3 else 0)])
 			colors[cell] = c
 			tiles[cell] = S.box(board,spot(cell,-0.058),Vector3(0.988,0.116,0.988),c,0.047)
 	for side in [-1,1]:

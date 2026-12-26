@@ -95,6 +95,10 @@ func start(scene: Node) -> void:
 	motion(Vector2(5,600))
 	await get_tree().process_frame
 	if OS.get_cmdline_user_args().has("--tour"):
+		if OS.get_cmdline_user_args().has("--style"):
+			await style_tour()
+			save_and_quit()
+			return
 		if OS.get_cmdline_user_args().has("--replay"):
 			await replay()
 			save_and_quit()
@@ -212,6 +216,107 @@ func scrub(tick:int) -> void:
 	motion(dest)
 	mouse(dest,false)
 	motion(Vector2(8,420))
+
+func style_tour() -> void:
+	var hud=host.hud
+	var g=host.garden
+	var source=host.trip
+	var saved:Dictionary=source.snapshot()
+	var setup:Dictionary=source.encounter()
+	await snap("look-entry")
+	click(hud.LOOK_BUTTON.get_center())
+	check(host.popup=="style" and g.scene_id==1,"open board styles")
+	if failures>0: return
+	for scene in [2,3,4,5,1]:
+		click(hud.scene_row(scene).get_center())
+		check(g.scene_id==scene and g.palette_id==scene and host.appearance.landscape==0,"preview only")
+		check(source.snapshot()==saved and not host.game.night and source.encounter()==setup,"no rule changes")
+		for frame in 10: await get_tree().process_frame
+		if scene==3 or scene==2: await snap("look-menu"+str(scene))
+		click(hud.CLEAN_VIEW.get_center())
+		check(host.clean and hud.action(hud.MAIN.get_center())=="","clean preview")
+		for frame in 4: await get_tree().process_frame
+		await snap("look-scene"+str(scene))
+		click(Vector2(800,450))
+		check(not host.clean and host.popup=="style","return from clean preview")
+	click(hud.RANDOMIZE.get_center())
+	check(g.scene_id!=1,"shuffle chooses a different scene")
+	click(hud.WEATHER.get_center())
+	check(not g.style.weather,"disable drifting particles")
+	click(hud.swatch_row(2).get_center())
+	check(g.palette_id==2 and g.tiles[Vector2i(0,0)].material_override.albedo_color==Color("ac8dba"),"independent tile material")
+	keypress(KEY_ESCAPE)
+	check(g.scene_id==1 and g.palette_id==1 and g.style.weather and host.popup=="","discard preview")
+	keypress(KEY_F3)
+	click(hud.scene_row(2).get_center())
+	click(hud.APPLY_LOOK.get_center())
+	check(g.scene_id==2 and g.lamps.visible and not host.trip.night and not host.game.night and host.appearance.landscape==2,"night look without difficulty")
+	for i in 8: await get_tree().process_frame
+	await snap("look-night")
+	click(hud.NIGHT.get_center())
+	check(host.game.night and host.trip.night,"toggle real night")
+	keypress(KEY_F3)
+	click(hud.scene_row(3).get_center())
+	click(hud.swatch_row(2).get_center())
+	keypress(KEY_F2)
+	for i in 6: await get_tree().process_frame
+	check(not g.board_art.visible and g.palette_id==2 and g.scene_id==3 and host.game.night,"mixed style in quality mode")
+	await snap("look-mix")
+	keypress(KEY_F2)
+	click(hud.DEFAULT_LOOK.get_center())
+	check(g.scene_id==2 and g.palette_id==2 and g.style.weather,"reset follows real night")
+	click(hud.APPLY_LOOK.get_center())
+	click(hud.NIGHT.get_center())
+	check(g.scene_id==1 and not host.game.night,"automatic daylight")
+	click(hud.ENTRY.get_center())
+	click(hud.MAP_PLAY.get_center())
+	check(g.scene_id==5 and g.snow.visible and g.snow.decor.visible,"auto snow")
+	keypress(KEY_F3)
+	click(hud.scene_row(4).get_center())
+	click(hud.APPLY_LOOK.get_center())
+	check(g.scene_id==4 and g.mills.visible and g.snow.runes.is_visible_in_tree() and not g.snow.decor.visible,"snow runes survive theme override")
+	drag(0,center(Vector2i(2,3)))
+	check(host.game.units[0].spec.rune>=0,"rune effect after reskin")
+	click(hud.MODE.get_center())
+	check(source==host.trip and saved==source.snapshot() and g.scene_id==4 and not g.snow.visible,"return to campaign")
+	click(hud.MODE.get_center())
+	keypress(KEY_F3)
+	click(hud.scene_row(3).get_center())
+	keypress(KEY_F3)
+	check(not host.on_trip and host.popup=="" and g.scene_id==4,"cancel in drill")
+	click(hud.MODE.get_center())
+	for i in 12: await get_tree().process_frame
+	await snap("look-farm")
+	if capture:
+		keypress(KEY_F8)
+		for frame in 4: await get_tree().process_frame
+		check(not host.taking_photo and FileAccess.file_exists(host.photo_file),"photo written")
+		if FileAccess.file_exists(host.photo_file):
+			var shot:=Image.load_from_file(host.photo_file)
+			check(shot!=null and shot.get_size()==get_window().size,"photo size")
+			print("PHOTO ",shot.get_size())
+	print("LOOK backgrounds=5 cached landscapes=",g.landscapes.size()," rotors=",g.rotors.size()," rules unchanged=",saved==source.snapshot())
+	if failures>0: return
+	var baseline:=0
+	for scene in [4,3]:
+		host.trip=host.Trek.new()
+		host.trip.token=0
+		host.enter_mode()
+		keypress(KEY_F3)
+		click(hud.scene_row(scene).get_center())
+		click(hud.APPLY_LOOK.get_center())
+		keypress(KEY_F4)
+		keypress(KEY_ESCAPE)
+		click(hud.MAIN.get_center())
+		category="scene "+str(scene)
+		var deadline:=Time.get_ticks_msec()+30000
+		while host.phase!=3 and Time.get_ticks_msec()<deadline:
+			await get_tree().process_frame
+		category=""
+		if baseline==0: baseline=host.game.tick
+		check(host.game.result==1 and host.game.tick==baseline and host.phase==3,"identical outcomes")
+		print("LOOK scene=",scene," result=",host.game.result," tick=",host.game.tick)
+	if not capture and DisplayServer.get_name()!="headless": report_frames()
 
 func replay() -> void:
 	var hud=host.hud

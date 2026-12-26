@@ -1,0 +1,14 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+Vulkan 1.4.303 - Forward Mobile - Using Device #0: NVIDIA - NVIDIA GeForce MX350
+
+DEVICE NVIDIA GeForce MX350 mobile 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz window=(1920, 1080) screen=(1920, 1080) msaa=0 3d scale=1.0
+DRAWS 510.0 primitives=114386.0
+LOOK backgrounds=5 cached landscapes=3 rotors=2 rules unchanged=true
+LOOK scene=4 result=1 tick=378
+LOOK scene=3 result=1 tick=378
+FRAMES all count=871 avg_fps=59.77 p95_ms=16.97 p99_ms=17.89 max_ms=96.11
+FRAMES scene 4 count=178 avg_fps=59.77 p95_ms=16.94 p99_ms=20.68 max_ms=28.09
+FRAMES first impact count=32 avg_fps=59.94 p95_ms=18.44 p99_ms=18.48 max_ms=18.48
+FRAMES group hits count=484 avg_fps=60.04 p95_ms=16.98 p99_ms=17.21 max_ms=17.89
+FRAMES scene 3 count=177 avg_fps=59.02 p95_ms=16.95 p99_ms=21.98 max_ms=96.11
+TOUR failures=0

@@ -139,6 +139,7 @@ func _top() -> void:
 		mode = ("荆棘" if host.trip.hard else "萤火")+"远征    ·    第 %d 关"%(host.trip.stage+1)
 		if host.trip.trial_wave>0: mode="无尽试炼    ·    第 %d 波"%host.trip.trial_wave
 		if host.trip.snow_stage>=0: mode="雪铃山径    ·    第 %d 关"%(host.trip.snow_stage+1)
+		if host.game.night: mode=mode.replace("    ·    "," · ")+" · 夜巡"
 	_txt(mode,Vector2(197,92),17,Color("ffea9e"),true,5)
 	var blue: int = host.game.count(0)
 	var red: int = host.game.count(1)

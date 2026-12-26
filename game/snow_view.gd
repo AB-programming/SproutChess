@@ -98,11 +98,14 @@ func _report() -> void:
 	_txt(label,Vector2(179,654),18)
 	_txt(value,Vector2(165,692),22,color)
 
-func _pawn_bars() -> void:
-	if host.trip.snow_stage>=0:
+func _snowfall() -> void:
+	if host.garden.scene_id==Garden.Style.WINTER and host.garden.style.weather:
 		for i in 88:
 			var p:=Vector2(fposmod(i*203.24+host.elapsed*11+sin(host.elapsed*1.2+i)*18,1600),fposmod(i*151.88+host.elapsed*(27+i%4*9),905))
 			draw_circle(p,1.2+0.51*(i%4),Color(0.95,0.99,1,0.64))
+
+func _pawn_bars() -> void:
+	_snowfall()
 	super._pawn_bars()
 
 func _effects() -> void:

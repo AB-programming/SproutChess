@@ -2,6 +2,7 @@ extends Node3D
 const S=preload("res://shapes.gd")
 const Snow=preload("res://snow.gd")
 var winter:=ShaderMaterial.new()
+var decor:Node3D
 var runes:Node3D
 var stage:=-1
 
@@ -19,7 +20,7 @@ void fragment(){
 	COLOR=vec4(mix(land,river,smoothstep(0.04,0.23,forest.b-forest.r)*step(forest.g-0.10,forest.b)),1.0);
 }"""
 	winter.shader=shader
-	var decor:=S.node(self)
+	decor=S.node(self)
 	var white:=Color("effdff")
 	for side in [-1,1]:
 		for i in 5:
@@ -45,9 +46,8 @@ void fragment(){
 func configure(index:int) -> void:
 	if stage==index: return
 	stage=index
-	visible=index>=0
 	for old in runes.get_children(): old.free()
-	if not visible: return
+	if index<0: return
 	var tiles:Dictionary=Snow.STAGES[stage].tiles
 	for cell:Vector2i in tiles:
 		var color:Color=Snow.COLORS[tiles[cell]]
