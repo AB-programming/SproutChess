@@ -3,7 +3,8 @@ const R = preload("res://rules.gd")
 const Battle = preload("res://battle.gd")
 const Garden = preload("res://garden.gd")
 const Piece = preload("res://piece.gd")
-const HUD = preload("res://snow_view.gd")
+const HUD = preload("res://spirit_view.gd")
+const Familiar=preload("res://familiar.gd")
 const Snow=preload("res://snow.gd")
 const Showcase = preload("res://showcase.gd")
 const Chimes = preload("res://chimes.gd")
@@ -47,6 +48,9 @@ var save_error := false
 var support_effects := []
 var clock := 0.0
 var model:=Showcase.new()
+var gallery:=preload("res://spirit_gallery.gd").new()
+var spirit:=preload("res://spirit_model.gd").new()
+var bond_slot:=2
 var inspected:=0
 var item:=0
 var was_moved:=false
@@ -61,6 +65,8 @@ func _ready() -> void:
 		trip.token=0
 	add_child(garden)
 	add_child(model)
+	add_child(gallery)
+	add_child(spirit)
 	garden.performance_mode(fast)
 	pawns.resize(6)
 	add_child(sounds)
@@ -122,6 +128,12 @@ func rebuild() -> void:
 	garden.set_snow(trip.snow_stage)
 	if trip.snow_stage>=0: trip.cells=cells.duplicate()
 	game.reset(cells,trip.encounter() if on_trip else {})
+	spirit.visible=game.pet.kind>=0
+	if spirit.visible:
+		spirit.display(trip.pet,Familiar.level(trip.book.affinity[trip.pet]))
+		spirit.burst=0.0
+		spirit.scale=Vector3.ONE*0.44
+		spirit.position=Garden.spot(cells[trip.buddy],1.0)
 	for u in game.units:
 		var existing=pawns[u.id]
 		if existing and existing.role!=u.role:
@@ -194,7 +206,11 @@ func _physics_process(_delta: float) -> void:
 						pawns[e.from].swing = 1.0
 						if game.units[e.from].spec.reach >= 2:
 							sounds.play("cast")
-					"heal","revive","freeze":
+					"spirit":
+						spirit.burst=1
+						sounds.play(["flare","bubble","honey"][e.kind])
+						support_effects.append({"type":"spirit","kind":e.kind,"world":Garden.spot(e.pos,0.22),"time":elapsed})
+					"heal","revive","freeze","ward","absorb":
 						var u:=game.units[e.to]
 						support_effects.append({"type":e.type,"world":Garden.spot(u.pos(),0.66),"value":e.get("amount",0),"time":elapsed})
 					"ice","blizzard":
@@ -282,11 +298,34 @@ func _process(dt: float) -> void:
 				p.facing = 0.0
 		if u.frozen==0 or u.hp==0 or phase!=Phase.FIGHT:
 			p.animate(u,dt*speed,elapsed,u.id==held,phase==Phase.RESULT and game.result!=Battle.Outcome.DRAW and u.hp>0)
+	if game.pet.kind>=0: _follow_spirit(dt)
 	while not fx.is_empty() and elapsed-fx[0].time>0.83:
 		fx.pop_front()
 	while not support_effects.is_empty() and elapsed-support_effects[0].time>0.87:
 		support_effects.pop_front()
 	hud.queue_redraw()
+
+func _follow_spirit(dt:float) -> void:
+	var slot:int=game.pet.slot
+	spirit.visible=game.units[slot].hp>0
+	if not spirit.visible or paused: return
+	var anchor:Vector3=pawns[slot].position
+	var side:=1 if anchor.x>0 else -1
+	# Hover on the outside shoulder, moving away from adjacent models.
+	var clearance:=[0.0,0.0]
+	for other in game.units:
+		if other.id==slot or other.hp<=0: continue
+		var offset:Vector3=pawns[other.id].position-anchor
+		if absf(offset.z)<0.8 and absf(offset.x)<1.3:
+			clearance[int(offset.x>0)]+=1.3-absf(offset.x)
+	if absf(clearance[0]-clearance[1])>0.05:
+		side=1 if clearance[0]>clearance[1] else -1
+	var height:=1.25 if phase==Phase.SETUP else 1.02
+	var goal:=anchor+Vector3(0.54*side,height+0.036*sin(elapsed*3),0.17)
+	spirit.position=spirit.position.lerp(goal,1-exp(-dt*19))
+	spirit.rotation.y=lerp_angle(spirit.rotation.y,-side*0.48,1-exp(-dt*9))
+	spirit.rotation.x=-0.46
+	spirit.animate(elapsed,dt)
 
 func pick(pos: Vector2) -> int:
 	if phase!=Phase.SETUP or popup!="" or hud.action(pos)!="":
@@ -340,7 +379,26 @@ func inspect(hero: int) -> void:
 	model.display(hero,trip.book.slots[hero],trip.book.rank(hero)==3)
 
 func _camp_action(key: String) -> void:
-	if key.begins_with("hero"):
+	if key=="companions":
+		bond_slot=trip.buddy
+		gallery.present(trip.book.affinity,maxi(0,trip.pet))
+		popup="companions"
+	elif key.begins_with("pet_pick"):
+		gallery.choose(key.trim_prefix("pet_pick").to_int())
+	elif key.begins_with("pair_slot"):
+		bond_slot=key.trim_prefix("pair_slot").to_int()
+		gallery.choose(gallery.focus)
+	elif key=="pair" or key=="rest":
+		var pet_id:=gallery.focus if key=="pair" else -1
+		if trip.pair(pet_id,bond_slot):
+			gallery.render_target_update_mode=SubViewport.UPDATE_DISABLED
+			popup=""
+			arrange(cells)
+			save_trip()
+			toast(Familiar.NAMES[pet_id]+" 已同行" if pet_id>=0 else "灵兽已休息")
+			sounds.play("honey")
+			return
+	elif key.begins_with("hero"):
 		selected=key.trim_prefix("hero").to_int()
 		swapping=false
 		popup="camp"
@@ -417,6 +475,7 @@ func _camp_action(key: String) -> void:
 	elif key=="bonds":
 		popup="bonds"
 	elif key=="back":
+		if popup=="companions": gallery.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		if popup=="workshop":
 			model.render_target_update_mode=SubViewport.UPDATE_DISABLED
 			message=""
@@ -514,7 +573,7 @@ func _input(e: InputEvent) -> void:
 			pressed = ""
 			if held>=0:
 				release_piece(true)
-			elif popup in ["camp","restart","journal","bonds","workshop","trial_help","leave_trial","snow_map"]:
+			elif popup in ["camp","restart","journal","bonds","workshop","trial_help","leave_trial","snow_map","companions"]:
 				if swapping: swapping=false
 				else: command("back")
 			elif phase==Phase.FIGHT:
@@ -540,6 +599,14 @@ func _input(e: InputEvent) -> void:
 			if pointer.distance_to(grab_at)>4: was_moved=true
 		if held>=0 and (not moving or garden.cell_at(pointer)!=preview_cell):
 			drag_to(pointer)
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_RIGHT and e.pressed:
+		if on_trip and trip.pet>=0 and held<0 and popup=="" and phase==Phase.SETUP:
+			var slot:=pick(e.position)
+			if slot>=0 and trip.pair(trip.pet,slot):
+				rebuild()
+				save_trip()
+				sounds.play("honey")
+				toast("跟随"+R.CLASSES[trip.team[slot]].name+"同行")
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
 		pointer = e.position
 		if e.pressed and held<0:

@@ -1,5 +1,6 @@
 extends RefCounted
 const R = preload("res://rules.gd")
+const Familiar=preload("res://familiar.gd")
 
 enum Outcome {LIVE, WIN, LOSS, DRAW}
 const DIRS := [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
@@ -21,6 +22,7 @@ class Unit:
 	var frozen := 0
 	var contacts := 0
 	var reborn := false
+	var shield:=0
 
 	func _init(i: int, p: Vector2i) -> void:
 		id = i
@@ -47,6 +49,7 @@ var order := ""
 var ready_at := 120
 var night := false
 var ice := false
+var pet:=Familiar.new()
 var impact_at := 0
 var warning := Vector2.ZERO
 const RADIUS := 1.55
@@ -56,6 +59,7 @@ func reset(cells: Array, encounter: Dictionary = {}) -> void:
 	casts = encounter.get("casts",0)
 	night = encounter.get("night",false)
 	ice = encounter.get("ice",false)
+	pet=Familiar.new(encounter)
 	impact_at=0
 	order = ""
 	ready_at = 120
@@ -158,6 +162,7 @@ func _impact(a: Unit, target: Unit, power: int, hits: Array) -> void:
 				var splash:=0.90 if a.spec.get("trained",false) else 0.65
 				hits.append([a.id,foe.id,roundi(power*splash)])
 		events.append({"type":"wave","to":target.id,"boss":a.role==R.KING})
+	pet.contact(self,a,target,hits)
 
 func count(side: int) -> int:
 	var n := 0
@@ -280,9 +285,18 @@ func _resolve(hits: Array) -> void:
 			armor+=4
 		if not a:
 			armor=0
-		var damage := mini(d.hp, maxi(1,h[2]-armor))
+		if d.hp<=0: continue
+		var incoming:=maxi(1,h[2]-armor)
+		if d.shield>0:
+			var blocked:=mini(incoming,d.shield)
+			d.shield-=blocked
+			incoming-=blocked
+			pet.value+=blocked
+			events.append({"type":"absorb","to":d.id,"amount":blocked})
+		var damage := mini(d.hp,incoming)
 		if damage <= 0:
 			continue
+		if h[0]==Familiar.FLAME: pet.value+=damage
 		if a:
 			a.dealt += damage
 			if a.spec.get("drain",false):
@@ -324,6 +338,7 @@ func advance() -> void:
 		return
 	tick += 1
 	var hits := []
+	if tick==1 and pet.kind==Familiar.WHALE: pet.guard(self)
 	_orders(hits)
 	for u in units:
 		if u.hp > 0 and u.steps > 0 and u.frozen==0:

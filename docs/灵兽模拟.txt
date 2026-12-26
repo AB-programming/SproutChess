@@ -1,0 +1,6 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+Spirit 0 activations=192 in 180 battles
+Spirit 1 activations=420 in 180 battles
+Spirit 2 activations=402 in 180 battles
+Spirits migration, rewards, skills and 540 battles. Failures=0

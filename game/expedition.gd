@@ -2,7 +2,8 @@ extends RefCounted
 const R = preload("res://rules.gd")
 const Collection = preload("res://collection.gd")
 const Snow=preload("res://snow.gd")
-const SAVE := "user://firefly-v4.save"
+const SAVE := "user://firefly-v5.save"
+const WINTER := "user://firefly-v4.save"
 const PREVIOUS := "user://firefly-v3.save"
 const LEGACY := "user://firefly-v2.save"
 const PRICE := [4,3,5,7,0]
@@ -61,27 +62,36 @@ var trial_wave := 0
 var trial_finished := false
 var trial_lineup := {}
 var snow_stage := -1
+var pet:=-1
+var buddy:=2
+
+func pair(pet_id:int,slot:int) -> bool:
+	if pet_id not in [-1,0,1,2] or slot<0 or slot>=team.size() or not can_manage(): return false
+	pet=pet_id
+	buddy=slot
+	return true
+
+func _borrow_party(source) -> void:
+	book=source.book
+	team=source.team.duplicate()
+	cells=source.cells.duplicate()
+	levels=[2,2,2,2,2]
+	coins=0
+	pet=source.pet
+	buddy=source.buddy
 
 func side_mode() -> bool:
 	return trial_wave>0 or snow_stage>=0
 
 func start_snow(source, index:int) -> bool:
 	if not Snow.available(source.book.medals,index): return false
-	book=source.book
-	team=source.team.duplicate()
-	cells=source.cells.duplicate()
-	levels=[2,2,2,2,2]
-	coins=0
+	_borrow_party(source)
 	snow_stage=index
 	return true
 
 # A trial borrows only the permanent collection. Never serialize the temporary team.
 func start_trial(source) -> void:
-	book=source.book
-	team=source.team.duplicate()
-	cells=source.cells.duplicate()
-	levels=[2,2,2,2,2]
-	coins=0
+	_borrow_party(source)
 	next_wave()
 
 func next_wave() -> void:
@@ -119,6 +129,7 @@ func restart(challenge: bool) -> void:
 	var wins := clears
 	var keep := book.state()
 	var fresh = get_script().new()
+	fresh.pair(pet,buddy)
 	_import(fresh.snapshot())
 	book.load_state(keep)
 	clears = wins
@@ -128,7 +139,7 @@ func snapshot() -> Dictionary:
 	return {"stage":stage,"coins":coins,"team":team.duplicate(),"levels":levels.duplicate(),
 		"cells":cells.duplicate(),"gifts":gifts.duplicate(),"offers":offers.duplicate(),
 		"losses":losses,"attempts":attempts,"clears":clears,"hard":hard,"completed":completed,"token":token,
-		"night":night,"book":book.state()}
+		"night":night,"book":book.state(),"pet":pet,"buddy":buddy}
 
 func _import(d: Dictionary) -> void:
 	for key in snapshot():
@@ -144,6 +155,7 @@ func valid(d: Dictionary) -> bool:
 		if not d.has(key) or typeof(schema[key])!=typeof(d[key]):
 			return false
 	if not book.valid(d.book): return false
+	if d.pet not in [-1,0,1,2] or d.buddy not in [0,1,2]: return false
 	if d.stage<0 or d.stage>=STAGES.size() or d.coins<0 or d.coins>200 or d.losses<0 or d.attempts<0 or d.clears<0:
 		return false
 	if d.levels.size()!=5 or d.team.size()!=3 or d.cells.size()!=3 or d.offers.size() not in [0,3]:
@@ -165,11 +177,13 @@ func valid(d: Dictionary) -> bool:
 			return false
 	return true
 
-func restore(path:=SAVE, legacy: String="", previous: String="") -> bool:
+func restore(path:=SAVE, legacy: String="", previous: String="", winter: String="") -> bool:
 	var sources: Array=[path,path+".bak"]
 	if path==SAVE:
 		legacy=LEGACY
 		previous=PREVIOUS
+		winter=WINTER
+	if not winter.is_empty(): sources.append_array([winter,winter+".bak"])
 	if not previous.is_empty(): sources.append_array([previous,previous+".bak"])
 	if not legacy.is_empty(): sources.append_array([legacy,legacy+".bak"])
 	for candidate in sources:
@@ -188,6 +202,11 @@ func restore(path:=SAVE, legacy: String="", previous: String="") -> bool:
 				imported.dust+=3*mini(100,data.clears)
 				data.book=imported.state()
 				data.night=false
+			if candidate not in [path,path+".bak"]:
+				if not data.get("book") is Dictionary: continue
+				data.pet=-1
+				data.buddy=2
+				data.book.affinity=[0,0,0]
 			if valid(data):
 				_import(data)
 				migrated=candidate not in [path,path+".bak"]
@@ -279,7 +298,8 @@ func encounter() -> Dictionary:
 		data.hp = roundi(data.hp*power*(1.25 if night else 1.0))
 		data.damage = roundi(data.damage*power)
 		specs.append(data)
-	return {"roles":team+wave.foes,"specs":specs,"enemies":wave.cells,"casts":2 if 7 in gifts else 1,"night":night,"ice":book.stars()>=Snow.UNLOCK}
+	return {"roles":team+wave.foes,"specs":specs,"enemies":wave.cells,"casts":2 if 7 in gifts else 1,"night":night,"ice":book.stars()>=Snow.UNLOCK,
+		"pet":pet,"buddy":buddy,"affinity":book.affinity[pet] if pet>=0 else 0}
 
 func settle_snow(battle) -> void:
 	if snow_stage<0 or battle.result==0 or not reward.is_empty(): return
@@ -305,6 +325,9 @@ func settle(win: bool, fighters: Array=[]) -> void:
 		return
 	losses=0
 	reward=book.record(team,fighters,stage==STAGES.size()-1,hard,night)
+	if pet>=0:
+		reward.affinity=2 if night else 1
+		book.affinity[pet]+=reward.affinity
 	if stage==STAGES.size()-1:
 		completed=true
 		clears+=1

@@ -243,6 +243,9 @@ func _pawn_bars() -> void:
 		else:
 			p.y += (41 if u.pos().y<3 else 46) * (1.0 if host.phase==0 else 0.85)
 		var c := TEAL if u.side==0 else RED
+		if u.shield>0:
+			_panel(Rect2(p.x-36,p.y-17,78,10),DEEP,4)
+			draw_line(p+Vector2(-33,-12),p+Vector2(-33+72*u.shield/float(host.game.pet.power),-12),Color("7bdeff"),5,true)
 		_panel(Rect2(p.x-36,p.y-7,78,14),DEEP,7)
 		var w: float = 72.0*u.hp/float(u.spec.hp)
 		draw_line(p+Vector2(-33,0),p+Vector2(-33+w,0),c,8,true)

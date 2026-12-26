@@ -95,6 +95,10 @@ func start(scene: Node) -> void:
 	motion(Vector2(5,600))
 	await get_tree().process_frame
 	if OS.get_cmdline_user_args().has("--tour"):
+		if OS.get_cmdline_user_args().has("--spirits"):
+			await spirits()
+			save_and_quit()
+			return
 		if OS.get_cmdline_user_args().has("--snow"):
 			await snow()
 			save_and_quit()
@@ -175,18 +179,116 @@ func start(scene: Node) -> void:
 		for k in 20:
 			await get_tree().process_frame
 	category = ""
+	report_frames()
+	save_captures()
+	print("VERIFY failures=",failures)
+	get_tree().quit(failures)
+
+func report_frames() -> void:
 	for tag in times:
 		var t: Array = times[tag]
 		t.sort()
 		print("FRAMES ",tag," count=",t.size()," avg_fps=%.2f p95_ms=%.2f p99_ms=%.2f max_ms=%.2f"%[1000*t.size()/t.reduce(func(a,b):return a+b,0.0),t[int(t.size()*0.95)],t[int(t.size()*0.99)],t.back()])
-	save_captures()
-	print("VERIFY failures=",failures)
-	get_tree().quit(failures)
 
 func save_and_quit() -> void:
 	save_captures()
 	print("TOUR failures=",failures)
 	get_tree().quit(int(failures>0))
+
+func spirits() -> void:
+	var hud=host.hud
+	await snap("spirit-entry")
+	click(hud.DEN.get_center())
+	check(host.popup=="companions","open spirit garden")
+	category="gallery"
+	for i in 18: await get_tree().process_frame
+	category=""
+	await snap("spirits")
+	click(hud.pet_card(2).get_center())
+	click(hud.bond_card(1).get_center())
+	click(hud.DEN_CLOSE.get_center())
+	check(host.trip.pet==-1 and host.trip.buddy==2 and host.popup=="","cancel pairing")
+	for id in 3:
+		host.trip=host.Trek.new()
+		host.trip.token=0
+		host.enter_mode()
+		click(hud.DEN.get_center())
+		click(hud.pet_card(id).get_center())
+		click(hud.bond_card(0).get_center())
+		click(hud.DEN_SEND.get_center())
+		check(host.spirit.visible and host.game.pet.kind==id and host.game.pet.slot==0,"bring spirit")
+		if failures>0: return
+		var e:=InputEventMouseButton.new()
+		e.button_index=MOUSE_BUTTON_RIGHT
+		e.pressed=true
+		e.position=center(host.cells[2])-Vector2(0,31)
+		host._input(e)
+		check(host.trip.buddy==2 and host.game.pet.slot==2,"right click changes partner")
+		drag(2,center(Vector2i(2,4)))
+		drag(1,center(Vector2i(3,3)))
+		motion(center(host.cells[2])-Vector2(0,35))
+		for i in 20: await get_tree().process_frame
+		await snap("spirit-board"+str(id))
+		click(hud.MAIN.get_center())
+		category="spirit "+str(id)
+		var deadline:=Time.get_ticks_msec()+38000
+		var shown:=false
+		var blocked:=false
+		while host.phase!=3 and Time.get_ticks_msec()<deadline:
+			await get_tree().process_frame
+			if id==1 and not blocked:
+				for effect in host.support_effects:
+					if effect.type=="absorb" and effect.value>0: blocked=true
+			if host.game.pet.uses>0 and not shown:
+				shown=true
+				for frame in 8: await get_tree().process_frame
+				await snap("spirit-cast"+str(id))
+		category=""
+		if id==1: check(blocked,"shield feedback shows absorbed damage")
+		var pet=host.game.pet
+		print("SPIRIT id=",id," ticks=",host.game.tick," casts=",pet.uses," effective=",pet.value," affinity=",host.trip.book.affinity)
+		check(host.phase==3 and shown and pet.value>0 and host.trip.book.affinity[id]==1,"battle and reward "+str(id))
+		await snap("spirit-result"+str(id))
+		if failures>0: return
+	host.trip=host.Trek.new()
+	host.trip.pair(1,1)
+	host.trip.book.affinity=[8,8,8]
+	host.enter_mode()
+	click(hud.DEN.get_center())
+	for frame in 12: await get_tree().process_frame
+	check(host.spirit.tier==2 and host.game.pet.power==30,"highest rank model and skill")
+	await snap("spirit-max")
+	click(hud.DEN_CLOSE.get_center())
+	click(hud.ENTRY.get_center())
+	click(hud.MAP_PLAY.get_center())
+	check(host.trip.snow_stage==0 and host.game.pet.kind==1,"enter snow with whale")
+	mouse(center(host.cells[1])-Vector2(0,28),true)
+	motion(center(Vector2i(2,3)))
+	for frame in 10: await get_tree().process_frame
+	await snap("spirit-rune")
+	mouse(center(Vector2i(2,3)),false)
+	click(hud.DEN.get_center())
+	click(hud.pet_card(2).get_center())
+	click(hud.DEN_SEND.get_center())
+	check(host.game.pet.kind==2 and host.game.pet.power==28,"temporary snow choice")
+	click(hud.MODE.get_center())
+	check(host.game.pet.kind==1 and host.trip.cells==host.Trek.START,"restore after snow")
+	click(hud.TRIAL.get_center())
+	click(hud.AGAIN.get_center())
+	click(hud.DEN.get_center())
+	click(hud.DEN_REST.get_center())
+	check(host.trip.trial_wave==1 and host.game.pet.kind==-1,"temporary trial choice")
+	click(hud.MODE.get_center())
+	click(hud.NORMAL.get_center())
+	check(host.game.pet.kind==1 and host.trip.trial_wave==0,"restore after trial")
+	click(hud.MODE.get_center())
+	check(not host.on_trip and not host.spirit.visible and host.game.pet.kind<0,"drill without spirits")
+	click(hud.MODE.get_center())
+	check(host.spirit.visible and host.game.pet.kind==1,"restore party")
+	click(hud.DEN.get_center())
+	click(hud.DEN_REST.get_center())
+	check(host.game.pet.kind==-1 and not host.spirit.visible and host.popup=="","rest spirit")
+	if not capture and DisplayServer.get_name()!="headless": report_frames()
 
 func snow() -> void:
 	var hud=host.hud

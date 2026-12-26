@@ -37,11 +37,15 @@ var healed := [0,0,0,0,0]
 var night_wins := 0
 var best := 0
 var medals := [0,0,0,0,0,0]
+var affinity:=[0,0,0]
 
 func state() -> Dictionary:
-	return {"dust":dust,"owned":owned,"slots":slots,"xp":xp,"wins":wins,"damage":damage,"healed":healed,"night_wins":night_wins,"best":best,"medals":medals}.duplicate(true)
+	return {"dust":dust,"owned":owned,"slots":slots,"xp":xp,"wins":wins,"damage":damage,"healed":healed,"night_wins":night_wins,"best":best,"medals":medals,"affinity":affinity}.duplicate(true)
 
 func valid(data: Dictionary) -> bool:
+	if not data.get("affinity") is Array or data.affinity.size()!=3: return false
+	for points in data.affinity:
+		if typeof(points)!=TYPE_INT or points<0: return false
 	if not data.get("medals") is Array or data.medals.size()!=Snow.STAGES.size(): return false
 	for i in data.medals.size():
 		if typeof(data.medals[i])!=TYPE_INT or data.medals[i] not in [0,1,3,5,7]: return false
@@ -62,7 +66,7 @@ func valid(data: Dictionary) -> bool:
 
 func load_state(data: Dictionary) -> void:
 	for k in data:
-		if k in ["dust","owned","slots","xp","wins","damage","healed","night_wins","best","medals"]:
+		if k in ["dust","owned","slots","xp","wins","damage","healed","night_wins","best","medals","affinity"]:
 			set(k,data[k].duplicate() if data[k] is Array else data[k])
 
 func stars() -> int:
