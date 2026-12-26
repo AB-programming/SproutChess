@@ -36,17 +36,18 @@ func _ready() -> void:
 	camera.look_at(Vector3(0,0.727,0))
 	camera.current=true
 
-func display(hero: int, gear: int, veteran: bool) -> void:
-	if not figure or figure.role!=hero:
+func display(hero: int, gear: int, veteran: bool, look:=0) -> void:
+	if not figure or figure.role!=hero or figure.outfit!=look:
+		var changed:=not figure or figure.role!=hero
 		if figure: figure.free()
 		figure=Piece.new()
 		add_child(figure)
-		figure.build(0,hero)
+		figure.build(0,hero,look)
 		figure.showcase=true
 		unit=Battle.Unit.new(0,Vector2i.ZERO)
 		unit.role=hero
 		unit.spec=preload("res://rules.gd").CLASSES[hero]
-		angle=-0.17
+		if changed: angle=-0.17
 		wind=0
 	figure.dress(gear,veteran)
 	render_target_update_mode=SubViewport.UPDATE_ALWAYS

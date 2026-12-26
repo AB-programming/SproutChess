@@ -3,7 +3,10 @@ const R = preload("res://rules.gd")
 const Battle = preload("res://battle.gd")
 const Garden = preload("res://garden.gd")
 const Piece = preload("res://piece.gd")
-const HUD = preload("res://puzzle_view.gd")
+const HUD = preload("res://wardrobe_view.gd")
+const Wardrobe=preload("res://wardrobe.gd")
+var wardrobe:=Wardrobe.new()
+var new_outfits:=[]
 const Puzzles=preload("res://puzzles.gd")
 var puzzle:=Puzzles.new()
 var puzzle_demo:=false
@@ -88,6 +91,7 @@ func _ready() -> void:
 		appearance.restore()
 		squads.restore()
 		puzzle.restore()
+		wardrobe.restore(outfit_progress())
 	elif args.has("--tour"):
 		trip.token=0
 	add_child(garden)
@@ -173,12 +177,13 @@ func rebuild() -> void:
 		spirit.position=Garden.spot(cells[trip.buddy],1.0)
 	for u in game.units:
 		var existing=pawns[u.id]
-		if existing and existing.role!=u.role:
+		var look:int=wardrobe.worn[u.role] if u.side==0 else 0
+		if existing and (existing.role!=u.role or existing.outfit!=look):
 			existing.free()
 		if not is_instance_valid(existing):
 			var piece:=Piece.new()
 			add_child(piece)
-			piece.build(u.id,u.role)
+			piece.build(u.id,u.role,look)
 			pawns[u.id]=piece
 		pawns[u.id].dress(u.spec.get("gear",-1),on_trip and u.side==0 and trip.book.rank(u.role)==3)
 
@@ -209,6 +214,7 @@ func start_round() -> void:
 	if puzzle.active() and puzzle.moved(cells)<0:
 		toast("先挪动一名伙伴")
 		return
+	new_outfits.clear()
 	rebuild()
 	if on_trip:
 		trip.cells=cells.duplicate()
@@ -310,6 +316,7 @@ func _physics_process(_delta: float) -> void:
 				planned.clear()
 				phase = Phase.FINISH
 				finish_time = elapsed
+				var prior:=outfit_progress()
 				if puzzle.active():
 					if puzzle.finish(cells,game) or puzzle.save_error:
 						puzzle.save_error=not sandbox_test and not puzzle.persist()
@@ -317,6 +324,7 @@ func _physics_process(_delta: float) -> void:
 					if trip.snow_stage>=0: trip.settle_snow(game)
 					else: trip.settle(game.result==Battle.Outcome.WIN,game.units)
 					save_trip()
+				new_outfits=Wardrobe.additions(prior,outfit_progress())
 				break
 
 func _review_event(age:float) -> void:
@@ -562,7 +570,7 @@ func inspect(hero: int) -> void:
 	item=maxi(0,trip.book.slots[hero])
 	popup="workshop"
 	message=""
-	model.display(hero,trip.book.slots[hero],trip.book.rank(hero)==3)
+	model.display(hero,trip.book.slots[hero],trip.book.rank(hero)==3,wardrobe.worn[hero])
 
 func _camp_action(key: String) -> void:
 	if key=="companions":
@@ -645,7 +653,7 @@ func _camp_action(key: String) -> void:
 		message=""
 	elif key=="equip":
 		if trip.can_manage() and trip.book.equip(inspected,item,trip.clears):
-			model.display(inspected,trip.book.slots[inspected],trip.book.rank(inspected)==3)
+			model.display(inspected,trip.book.slots[inspected],trip.book.rank(inspected)==3,wardrobe.worn[inspected])
 			arrange(cells)
 			save_trip()
 			toast("已装备" if trip.book.slots[inspected]==item else "已卸下")
@@ -847,7 +855,52 @@ func _puzzle_action(key:String) -> void:
 		toast("已摆好我的最佳走法")
 		sounds.play("drop")
 
+func outfit_progress() -> Array:
+	return Wardrobe.milestones(stored_trip if stored_trip!=null else trip,puzzle)
+
+func _show_outfit() -> void:
+	var hero:=wardrobe.hero
+	model.display(hero,trip.book.slots[hero] if on_trip else -1,on_trip and trip.book.rank(hero)==3,wardrobe.choice)
+
+func _wardrobe_action(key:String) -> void:
+	if phase!=Phase.SETUP or held>=0 or clean or review: return
+	if key=="open" and popup=="":
+		wardrobe.open(game.units[0].role,outfit_progress())
+		popup="wardrobe"
+		over=-1
+		model.angle=-0.17
+	elif popup!="wardrobe": return
+	elif key in ["close","save"]:
+		if key=="save" and not wardrobe.save("" if sandbox_test else Wardrobe.PATH): return
+		model.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		popup=""
+		if key=="save":
+			arrange(cells)
+			toast("已保存伙伴装扮")
+			sounds.play("honey")
+		else: sounds.play("back")
+		return
+	elif key.begins_with("hero_"): wardrobe.focus(key.trim_prefix("hero_").to_int())
+	elif key.begins_with("look_"): wardrobe.preview(key.trim_prefix("look_").to_int())
+	elif key=="all": wardrobe.match_all()
+	elif key=="reset": wardrobe.reset()
+	elif key=="attack":
+		model.play()
+		return
+	elif key=="front":
+		model.angle=0.0
+		return
+	else: return
+	_show_outfit()
+	sounds.play("pick")
+
 func command(key: String) -> void:
+	if key.begins_with("wear_"):
+		_wardrobe_action(key.trim_prefix("wear_"))
+		return
+	if popup=="wardrobe" and key=="turn":
+		if not was_moved: model.play()
+		return
 	if key.begins_with("puzzle_"):
 		_puzzle_action(key.trim_prefix("puzzle_"))
 		return
@@ -982,6 +1035,10 @@ func _input(e: InputEvent) -> void:
 			command("clean")
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_F5 or (e.keycode==KEY_ESCAPE and popup=="wardrobe"):
+			pressed=""
+			command("wear_close" if popup=="wardrobe" else "wear_open")
+			return
 		if e.keycode==KEY_F7 or (e.keycode==KEY_ESCAPE and (popup=="puzzles" or (puzzle.active() and popup=="" and held<0 and phase in [Phase.SETUP,Phase.RESULT]))):
 			pressed=""
 			command("puzzle_close" if popup=="puzzles" else "puzzle_book")

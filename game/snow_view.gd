@@ -45,7 +45,7 @@ func _presets() -> void:
 		return
 	var stage:int=trip.snow_stage
 	var tiles:Dictionary=Snow.STAGES[stage].tiles
-	_frame(FORGE)
+	_frame(SIDE_BADGE)
 	_flake(Vector2(1340,154),16,SKY)
 	_txt("冰封已解锁" if host.game.ice else "9 星解锁冰封",Vector2(1454,154),21,SKY)
 	_frame(Rect2(1305,641,262,144))

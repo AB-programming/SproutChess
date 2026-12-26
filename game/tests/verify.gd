@@ -95,6 +95,10 @@ func start(scene: Node) -> void:
 	motion(Vector2(5,600))
 	await get_tree().process_frame
 	if OS.get_cmdline_user_args().has("--tour"):
+		if OS.get_cmdline_user_args().has("--wardrobe"):
+			await wardrobe_tour()
+			save_and_quit()
+			return
 		if OS.get_cmdline_user_args().has("--puzzles"):
 			await puzzle_tour()
 			save_and_quit()
@@ -224,6 +228,119 @@ func scrub(tick:int) -> void:
 	motion(dest)
 	mouse(dest,false)
 	motion(Vector2(8,420))
+
+func wardrobe_photo(tag:String) -> void:
+	motion(Vector2(5,600))
+	for frame in 14: await get_tree().process_frame
+	await snap("wardrobe-"+tag)
+
+func wardrobe_tour() -> void:
+	var hud=host.hud
+	var w=host.wardrobe
+	var t=host.trip
+	var saved:Dictionary=t.snapshot()
+	var formation:Array=host.cells.duplicate()
+	var encounter:Dictionary=t.encounter()
+	await snap("wardrobe-entry")
+	click(hud.CLOSET.get_center())
+	check(host.popup=="wardrobe" and w.hero==0 and w.choice==0,"open closet from board")
+	if failures>0: return
+	click(hud.outfit_card(7).get_center())
+	click(hud.MATCH_ALL.get_center())
+	click(hud.SAVE_LOOKS.get_center())
+	keypress(KEY_F7)
+	keypress(KEY_SPACE)
+	check(host.popup=="wardrobe" and host.model.figure.outfit==7 and w.draft==[0,0,0,0,0],"locked preview only")
+	await wardrobe_photo("locked")
+	keypress(KEY_ESCAPE)
+	keypress(KEY_F5)
+	click(hud.outfit_card(1).get_center())
+	click(hud.MATCH_ALL.get_center())
+	await wardrobe_photo("pink")
+	click(hud.hanger(1).get_center())
+	click(hud.outfit_card(2).get_center())
+	await wardrobe_photo("panda")
+	var pos:Vector2=hud.PLAYER.get_center()
+	var turn:=InputEventMouseMotion.new()
+	mouse(pos,true)
+	turn.relative=Vector2(174,0)
+	turn.position=pos+turn.relative
+	host._input(turn)
+	mouse(turn.position,false)
+	check(host.model.angle>2.3 and host.model.wind==0,"drag to rotate")
+	await wardrobe_photo("back")
+	click(hud.FACE_FRONT.get_center())
+	click(pos)
+	check(host.model.angle==0 and host.model.wind>0,"click to attack")
+	click(hud.hanger(2).get_center())
+	click(hud.outfit_card(0).get_center())
+	click(hud.SAVE_LOOKS.get_center())
+	check(host.popup=="" and w.worn==[1,2,0,1,1],"save mixed outfits")
+	check(host.pawns[0].outfit==1 and host.pawns[1].outfit==0 and host.pawns[2].outfit==2 and host.pawns[3].outfit==0,"friendly identities and enemy colors")
+	keypress(KEY_F5)
+	click(hud.RESET_ALL.get_center())
+	check(w.draft==[0,0,0,0,0],"draft reset")
+	keypress(KEY_F5)
+	check(host.popup=="" and w.worn==[1,2,0,1,1],"cancel protects outfits")
+	check(t.snapshot()==saved and t.encounter()==encounter and host.cells==formation,"stats and progress unchanged")
+	if failures>0: return
+	await wardrobe_photo("team")
+	click(hud.FORGE.get_center())
+	check(host.popup=="workshop" and host.model.figure.outfit==1,"matching workshop model")
+	keypress(KEY_ESCAPE)
+	keypress(KEY_F7)
+	click(hud.puzzle_card(0).get_center())
+	for i in 3:
+		check(host.puzzle.index==i,"reach next puzzle")
+		if failures>0: return
+		var data:Dictionary=host.puzzle.stage()
+		drag(data.slot,center(data.target))
+		keypress(KEY_F5)
+		check(host.popup=="wardrobe" and w.choice==1,"access closet in puzzle")
+		keypress(KEY_ESCAPE)
+		await puzzle_fight()
+		check(host.game.tick==[366,425,418][i] and host.puzzle.last.get("gold",false),"gold with unchanged battle ticks")
+		check(host.new_outfits==([6] if i==2 else []),"unlock on third gold only")
+		if failures>0: return
+		if i<2: click(hud.MAIN.get_center())
+	await wardrobe_photo("unlock")
+	click(hud.LEAVE_BOOK.get_center())
+	check(host.on_trip and t.snapshot()==saved and host.cells==formation,"return from puzzle")
+	keypress(KEY_F5)
+	click(hud.outfit_card(6).get_center())
+	check(w.draft[0]==6,"new reward wearable")
+	await wardrobe_photo("laurel")
+	keypress(KEY_ESCAPE)
+	# Simulate other previously earned milestones in the isolated test profile.
+	t.book.night_wins=1
+	t.book.medals[0]=7
+	t.book.best=3
+	t.clears=1
+	keypress(KEY_F5)
+	var looks:=[7,3,4,6,5]
+	for hero in [4,3,2,1,0]:
+		click(hud.hanger(hero).get_center())
+		click(hud.outfit_card(looks[hero]).get_center())
+		check(host.model.figure.role==hero and host.model.figure.outfit==looks[hero],"show unlocked model")
+		await wardrobe_photo(["crown","moon","frost","leaves","bee"][hero])
+	click(hud.SAVE_LOOKS.get_center())
+	check(w.worn==looks and host.popup=="","equip all milestone outfits")
+	if failures>0: return
+	await wardrobe_photo("roster")
+	click(hud.MAIN.get_center())
+	keypress(KEY_F5)
+	check(host.popup=="" and host.phase==1,"no closet during combat")
+	if failures>0: return
+	click(hud.SPEED.get_center())
+	category="dressed expedition"
+	var deadline:=Time.get_ticks_msec()+25000
+	while host.phase!=3 and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
+	category=""
+	check(host.phase==3 and host.game.tick==378 and host.game.result==1,"campaign timing unchanged")
+	check(host.new_outfits.is_empty(),"no duplicate unlocks")
+	print("WARDROBE looks=",w.worn," gold=",host.puzzle.cleared(true)," expedition_ticks=",host.game.tick," result=",host.game.result)
+	if not capture and DisplayServer.get_name()!="headless": report_frames()
 
 func puzzle_fight() -> void:
 	var hud=host.hud
@@ -976,6 +1093,7 @@ func snow() -> void:
 					await snap("snow-ice")
 		if i==2 or i==5: await snap("snow-complete"+str(i))
 		check(host.phase==3 and host.game.result==1 and source.book.medals[i]==7,"three stars stage "+str(i+1))
+		check(host.new_outfits==([4] if i==0 else []),"frost wings at three stars only")
 		print("SNOW level=",i+1," ticks=",host.game.tick," mask=",source.book.medals[i]," total=",source.book.stars()," dust=",source.book.dust)
 		if failures>0: return
 		click(hud.MAIN.get_center())
@@ -987,6 +1105,10 @@ func snow() -> void:
 	saved.book.dust+=18
 	check(source.snapshot()==saved and host.trip==source and not host.garden.snow.visible,"rejoin campaign")
 	check(host.game.ice and not host.garden.nocturnal,"new spell active in campaign")
+	keypress(KEY_F5)
+	click(hud.outfit_card(4).get_center())
+	check(host.wardrobe.draft[0]==4,"snow milestone in campaign")
+	keypress(KEY_ESCAPE)
 	click(hud.ENTRY.get_center())
 	click(hud.PINS[0])
 	click(hud.MAP_PLAY.get_center())
@@ -1032,10 +1154,26 @@ func trial() -> void:
 	check(host.popup=="leave_trial","exit confirmation")
 	click(hud.HARD.get_center())
 	check(host.trip.trial_wave==2 and host.popup=="","cancel exit")
+	if DisplayServer.get_name()=="headless":
+		for wave in [2,3]:
+			click(hud.MAIN.get_center())
+			click(hud.SPEED.get_center())
+			deadline=Time.get_ticks_msec()+38000
+			while host.phase!=3 and Time.get_ticks_msec()<deadline:
+				await get_tree().process_frame
+				if host.game.tick>=120 and host.game.casts>0: host.command("thunder")
+			check(host.phase==3 and host.game.result==1 and source.book.best==wave,"trial record "+str(wave))
+			check(host.new_outfits==([5] if wave==3 else []),"honey at wave three")
+			if failures>0: return
+			click(hud.MAIN.get_center())
+		keypress(KEY_F5)
+		click(hud.outfit_card(5).get_center())
+		check(host.wardrobe.draft[0]==5,"trial unlock usable next wave")
+		keypress(KEY_ESCAPE)
 	click(hud.MODE.get_center())
 	click(hud.NORMAL.get_center())
-	saved.book.dust+=1
-	saved.book.best=1
+	saved.book.dust+=source.book.best
+	saved.book.best=source.book.best
 	check(host.trip==source and source.snapshot()==saved and host.cells==source.cells,"return to original campaign")
 	print("TRIAL cleared=",source.book.best," dust=",source.book.dust," restored=",host.trip==source)
 	# Jump to an overwhelming night boss to exercise automatic defeat and return.
@@ -1113,6 +1251,7 @@ func workshop() -> void:
 	check(meteor,"night event")
 	if host.game.result==1:
 		check(book.dust==4 and book.xp[0]==2 and book.night_wins==1,"night bonus")
+		check(host.new_outfits==[3],"night outfit")
 	else:
 		check(book.dust==1 and book.xp[0]==0,"loss without reward")
 	print("NIGHT result=",host.game.result," stars=",book.dust)
@@ -1200,6 +1339,7 @@ func tour() -> void:
 		rounds+=1
 		var win:bool=host.game.result==1
 		print("STAGE ",prev+1," win=",win," casts=",cast_count," ticks=",host.game.tick," levels=",t.levels)
+		check(host.new_outfits==([7] if win and prev==5 else []),"crown only for campaign completion")
 		if rounds==1: await snap("summary")
 		click(hud.MAIN.get_center())
 		if win and prev<5:

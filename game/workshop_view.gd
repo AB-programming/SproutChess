@@ -1,7 +1,8 @@
 extends "res://journey_view.gd"
 
 const Book=preload("res://collection.gd")
-const FORGE:=Rect2(1309,124,251,60)
+const FORGE:=Rect2(1305,124,140,60)
+const SIDE_BADGE:=Rect2(1309,124,251,60)
 const NIGHT:=Rect2(1305,645,262,98)
 const RETURN:=Rect2(1282,102,117,47)
 const MODEL:=Rect2(427,245,330,330)
@@ -43,7 +44,7 @@ func _presets() -> void:
 	if not host.on_trip or host.trip.snow_stage>=0: return
 	var wave:int=host.trip.trial_wave
 	if wave>0:
-		_frame(FORGE)
+		_frame(SIDE_BADGE)
 		_txt("星砂",Vector2(1388,154),22,VIOLET)
 		_dust(Vector2(1460,155),host.trip.book.dust)
 		_frame(NIGHT)
@@ -59,8 +60,9 @@ func _presets() -> void:
 	var hot:bool=FORGE.has_point(host.pointer)
 	_panel(Rect2(FORGE.position+Vector2(0,5),FORGE.size),DEEP,19)
 	_panel(FORGE,Color("735293" if hot else "503b76"),19,GOLD if hot else VIOLET,2)
-	_txt("星辉工坊",Vector2(1388,154),23)
-	_dust(Vector2(1479,155),host.trip.book.dust)
+	_txt("星辉工坊",Vector2(1375,143),20)
+	_star(Vector2(1354,168),10,VIOLET)
+	_txt(str(host.trip.book.dust),Vector2(1386,168),17,GOLD)
 	var active:bool=host.trip.night
 	hot=NIGHT.has_point(host.pointer)
 	_frame(NIGHT)

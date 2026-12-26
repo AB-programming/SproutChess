@@ -1,6 +1,9 @@
 extends Node3D
 const S = preload("res://shapes.gd")
 const R = preload("res://rules.gd")
+const Finery=preload("res://finery.gd")
+var outfit:=0
+var costume:Finery
 const GOLD := Color("ffba36")
 const IVORY := Color("fff3d2")
 const INK := Color("392339")
@@ -49,7 +52,7 @@ func dress(item:int, veteran:bool) -> void:
 	S.star(gem,Vector3(0,0,0.022),0.089,hue,0.53,4)
 	S.ring(accessory,Vector3(0,0.044,0),0.401,0.015,hue,0.73)
 
-func build(i: int, kind: int = -1) -> void:
+func build(i: int, kind: int = -1, look:=0) -> void:
 	id = i
 	role = R.ROLES[i] if kind<0 else kind
 	side = int(id>=3)
@@ -65,6 +68,13 @@ func build(i: int, kind: int = -1) -> void:
 	S.ring(self,Vector3(0,0.072,0),0.355,0.038,accent,0.37)
 	S.cyl(self,Vector3(0,0.075,0),0.349,0.044,suit,1.0,32)
 	S.cyl(self,Vector3(0,0.1,0),0.31,0.013,shade,1.0,32)
+	# Keep the friendly base blue even when clothing uses another palette.
+	if side==0 and role<=R.EMBER and look>0 and look<Finery.W.NAMES.size():
+		outfit=look
+		costume=Finery.new(outfit)
+		suit=costume.base
+		shade=costume.shade
+		accent=costume.gem
 	body = S.node(self,Vector3(0,0.105,0))
 	for k in [-1,1]:
 		var foot := S.node(body,Vector3(0.118*k,0,0))
@@ -75,7 +85,7 @@ func build(i: int, kind: int = -1) -> void:
 	S.cyl(body,Vector3(0,0.231,0),0.224,0.087,shade,0.95)
 	S.box(body,Vector3(0,0.238,0.215),Vector3(0.117,0.091,0.05),GOLD,0.018)
 	S.ball(body,Vector3(0,0.365,-0.14),Vector3(0.56,0.358,0.257),shade).rotation.x = 0.47
-	S.ring(body,Vector3(0,0.414,0),0.188,0.064,Color("ff9c34" if side==0 else "ffce5a"))
+	S.ring(body,Vector3(0,0.414,0),0.188,0.064,costume.trim if costume else Color("ff9c34" if side==0 else "ffce5a"))
 	S.star(body,Vector3(0,0.387,0.208),0.063,GOLD)
 	head = S.node(body,Vector3(0,0.677,0))
 	_face()
@@ -92,6 +102,7 @@ func build(i: int, kind: int = -1) -> void:
 		R.KING: _monarch()
 		R.HARE: _hare()
 		R.STAG: _stag()
+	if costume: costume.mount(head,body,weapon)
 	S.fuse(body)
 	var shader := Shader.new()
 	shader.code = """shader_type spatial;
@@ -129,15 +140,17 @@ func _knight() -> void:
 		S.ball(head,Vector3(k*0.328,-0.069,0.174),Vector3(0.071,0.075,0.07),GOLD)
 		for j in 2:
 			S.ball(head,Vector3(k*(0.331+0.025*j),0.116+0.074*j,0.078),Vector3(0.095,0.207+0.045*j,0.117),IVORY).rotation.z = -k*0.83
-	S.ball(head,Vector3(0,0.409,0),Vector3(0.176,0.107,0.166),GOLD)
-	for k in [-1,1]:
-		S.ball(head,Vector3(0.083*k,0.498+0.018*k,0),Vector3(0.105,0.226,0.096),Color("a5e83d" if k==1 else "66c638")).rotation.z = -0.97*k
+	if not costume:
+		S.ball(head,Vector3(0,0.409,0),Vector3(0.176,0.107,0.166),GOLD)
+		for k in [-1,1]:
+			S.ball(head,Vector3(0.083*k,0.498+0.018*k,0),Vector3(0.105,0.226,0.096),Color("a5e83d" if k==1 else "66c638")).rotation.z = -0.97*k
 	var shield := S.node(body,Vector3(0.272,0.31,0.199))
 	shield.rotation = Vector3(-0.42,0.36,0)
 	S.ball(shield,Vector3.ZERO,Vector3(0.462,0.462,0.176),GOLD)
 	S.ball(shield,Vector3(0,0,0.031),Vector3(0.387,0.387,0.153),shade)
 	S.ball(shield,Vector3(0,0,0.055),Vector3(0.329,0.329,0.128),suit)
 	S.star(shield,Vector3(0,0,0.124),0.133,GOLD,0.25)
+	if costume: S.star(shield,Vector3(0,0,0.157),0.077,accent,0.36,4)
 	for i in 8:
 		S.ball(shield,Vector3(0.207*sin(i*PI/4),0.207*cos(i*PI/4),0.043),Vector3.ONE*0.026,IVORY,0,8)
 	weapon.rotation.z = 0.32
@@ -150,7 +163,7 @@ func _knight() -> void:
 	S.box(weapon,Vector3(0,0.317,0.034),Vector3(0.035,0.36,0.021),Color.WHITE,0.01)
 
 func _wizard() -> void:
-	var hat := Color("7354c9" if side==0 else "be3864")
+	var hat:=suit if costume else Color("7354c9" if side==0 else "be3864")
 	S.cyl(body,Vector3(0,0.262,0),0.28,0.257,hat,0.59)
 	S.ring(body,Vector3(0,0.151,0),0.265,0.025,GOLD)
 	S.ball(body,Vector3(0.254,0.311,0.066),Vector3(0.165,0.248,0.201),hat)
@@ -162,13 +175,18 @@ func _wizard() -> void:
 	cap.rotation.z = -0.09
 	S.ball(cap,Vector3.ZERO,Vector3(0.954,0.107,0.782),GOLD)
 	S.ball(cap,Vector3(0,0.033,0),Vector3(0.972,0.13,0.798),hat)
-	S.cyl(cap,Vector3(0,0.197,0),0.34,0.355,hat,0.51)
-	S.cyl(cap,Vector3(0,0.132,0),0.319,0.095,suit,0.86)
-	S.cyl(cap,Vector3(0,0.182,0),0.277,0.026,GOLD,0.94)
-	S.cyl(cap,Vector3(0.064,0.433,0),0.193,0.249,hat,0.34).rotation.z = -0.58
-	S.ball(cap,Vector3(0.172,0.538,0),Vector3.ONE*0.144,GOLD)
+	if costume:
+		S.ball(cap,Vector3(0,0.082,0),Vector3(0.682,0.322,0.641),hat)
+		S.cyl(cap,Vector3(0,0.11,0),0.34,0.093,shade,0.95)
+		S.ring(cap,Vector3(0,0.156,0),0.309,0.016,costume.trim)
+	else:
+		S.cyl(cap,Vector3(0,0.197,0),0.34,0.355,hat,0.51)
+		S.cyl(cap,Vector3(0,0.132,0),0.319,0.095,suit,0.86)
+		S.cyl(cap,Vector3(0,0.182,0),0.277,0.026,GOLD,0.94)
+		S.cyl(cap,Vector3(0.064,0.433,0),0.193,0.249,hat,0.34).rotation.z = -0.58
+		S.ball(cap,Vector3(0.172,0.538,0),Vector3.ONE*0.144,GOLD)
+		S.star(cap,Vector3(0.118,0.263,0.196),0.047,IVORY,0.14,4)
 	S.star(cap,Vector3(-0.031,0.138,0.319),0.108,GOLD,0.28)
-	S.star(cap,Vector3(0.118,0.263,0.196),0.047,IVORY,0.14,4)
 	weapon.rotation.z = 0.22
 	S.cyl(weapon,Vector3(0,0.082,0),0.033,0.704,Color("783939"))
 	S.ball(weapon,Vector3(0,-0.27,0),Vector3.ONE*0.096,GOLD)
@@ -210,6 +228,7 @@ func animate(u, dt: float, t: float, dragging: bool, won: bool) -> void:
 	var wind := smoothstep(0,0.65,float(u.spec.charge-u.charge)/u.spec.charge)*release
 	var recoil := sin(PI*hurt)
 	var strike := 1.0-release if u.charge>0 else smoothstep(0,1,swing)
+	if costume: costume.animate(t+id*0.43,strike)
 	var squash := sin(landing*TAU)*landing*0.14
 	body.rotation.y = lerp_angle(body.rotation.y,facing,1.0-exp(-dt*17.0))
 	var pitch := -0.11*wind+0.28*strike-0.24*recoil
@@ -250,11 +269,11 @@ func _cloak(color: Color) -> void:
 	S.cyl(weapon,Vector3(0,0.32,0),0.048,0.089,GOLD)
 
 func _viking() -> void:
-	var iron := Color("435584")
+	var iron:=suit if costume else Color("435584")
 	_cloak(iron)
 	S.ball(head,Vector3(0,0.107,-0.021),Vector3(0.724,0.574,0.719),iron)
 	S.ball(head,Vector3(0,0.122,0.051),Vector3(0.744,0.12,0.638),GOLD)
-	S.ball(head,Vector3(0,0.114,-0.045),Vector3(0.144,0.574,0.71),suit)
+	S.ball(head,Vector3(0,0.114,-0.045),Vector3(0.144,0.574,0.71),shade if costume else suit)
 	for k in [-1,1]:
 		S.ball(head,Vector3(k*0.30,-0.014,0.039),Vector3(0.174,0.36,0.243),iron)
 		S.ball(head,Vector3(k*0.296,0.18,0),Vector3(0.154,0.19,0.197),GOLD)
@@ -279,21 +298,21 @@ func _flower(parent: Node3D, at: Vector3, size: float, hue: Color) -> void:
 	S.ball(center,Vector3(0,0,size*0.203),Vector3.ONE*size*0.92,GOLD,0.13)
 
 func _florist() -> void:
-	_cloak(Color("268d7d"))
-	S.ball(head,Vector3(0,0.055,-0.116),Vector3(0.802,0.651,0.691),Color("237867"))
+	_cloak(suit if costume else Color("268d7d"))
+	S.ball(head,Vector3(0,0.055,-0.116),Vector3(0.802,0.651,0.691),suit if costume else Color("237867"))
 	for k in [-1,1]:
 		for j in 2:
 			S.ball(head,Vector3(k*(0.259+0.054*j),0.292-0.14*j,0.027),Vector3(0.171,0.379,0.188),Color("76c94d")).rotation.z=-k*0.93
-		S.ball(head,Vector3(0.327*k,-0.026,0.09),Vector3(0.146,0.269,0.186),Color("43b985"))
+		S.ball(head,Vector3(0.327*k,-0.026,0.09),Vector3(0.146,0.269,0.186),shade if costume else Color("43b985"))
 	for i in 5:
 		var x:=(i-2)*0.131
-		_flower(head,Vector3(x,0.249-absf(x)*0.23,0.24-absf(x)*0.28),0.109,Color("ff89ad") if i%2==0 else IVORY)
-	_flower(weapon,Vector3(0,0.471,0),0.167,Color("ffa4cc"))
+		_flower(head,Vector3(x,0.249-absf(x)*0.23,0.24-absf(x)*0.28),0.097 if costume else 0.109,(accent if costume else Color("ff89ad")) if i%2==0 else IVORY)
+	_flower(weapon,Vector3(0,0.471,0),0.167,suit if costume else Color("ffa4cc"))
 	S.ball(weapon,Vector3(-0.071,0.25,0),Vector3(0.082,0.198,0.101),Color("8fd442")).rotation.z=0.961
 
 func _firefox() -> void:
-	var rust:=Color("e5522b")
-	_cloak(Color("a23046"))
+	var rust:=suit if costume else Color("e5522b")
+	_cloak(shade if costume else Color("a23046"))
 	S.ball(head,Vector3(0,0.055,-0.091),Vector3(0.784,0.627,0.723),rust)
 	for k in [-1,1]:
 		var ear:=S.node(head,Vector3(0.246*k,0.323,-0.054))
@@ -307,7 +326,7 @@ func _firefox() -> void:
 	S.ball(body,Vector3(0.333,0.511,-0.258),Vector3(0.185,0.259,0.207),IVORY).rotation.z=-0.61
 	S.cyl(weapon,Vector3(0,0.355,0),0.064,0.083,GOLD,1.97,10)
 	for k in [-1,0,1]:
-		S.ball(weapon,Vector3(k*0.081,0.502,0),Vector3(0.153,0.38-abs(k)*0.175,0.19),Color("ff641d"),0.45).rotation.z=-k*0.41
+		S.ball(weapon,Vector3(k*0.081,0.502,0),Vector3(0.153,0.38-abs(k)*0.175,0.19),suit if costume else Color("ff641d"),0.45).rotation.z=-k*0.41
 	S.ball(weapon,Vector3(0,0.481,0.081),Vector3(0.127,0.216,0.12),Color("ffdf55"),0.6)
 
 func _hare() -> void:

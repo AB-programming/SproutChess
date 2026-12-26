@@ -1,14 +1,32 @@
-# 芽芽棋境 v0.9 · 一步棋谜
+# 芽芽棋境 v0.10 · 星光衣橱
 
-[开发进度与历版完成清单](docs/开发进度.md) · [试玩说明](docs/试玩说明.txt) · [最新验收记录](docs/棋谜验收.md)
+[开发进度与历版完成清单](docs/开发进度.md) · [试玩说明](docs/试玩说明.txt) · [最新验收记录](docs/衣橱验收.md)
 
 Windows 离线 3D 养成自走棋原型。默认进入六关远征，也可从棋盘进入雪铃山径、无尽试炼或林间演练场。每次远征重新分配金币、培养等级、选择祝福。灵兽亲密度、星砂、熟练度、装备、伙伴战绩、试炼纪录和雪星会跨远征保留。没有账号、付费或联网功能。
 
 ## 试玩
 
-双击 `dist/SproutChess/SproutChess.exe`。也可以完整解压 `dist/SproutChess-v0.9-Win64.zip` 后双击其中的程序。保留同目录的 `.pck`。详见 [中文说明](docs/试玩说明.txt) 和 [本版验收记录](docs/棋谜验收.md)。
+双击 `dist/SproutChess/SproutChess.exe`。也可以完整解压 `dist/SproutChess-v0.10-Win64.zip` 后双击其中的程序。保留同目录的 `.pck`。详见 [中文说明](docs/试玩说明.txt) 和 [本版验收记录](docs/衣橱验收.md)。
 
 从伙伴营地挑选三人，用金币招募、升级，激活组合羁绊。过关选择祝福。左键拖蓝方，Esc 取消，空格开战或暂停，Q 施放春雨，E 施放落雷，F2 切换画质，F11 全屏。演练场里可对比两套预设站位，不会改变远征进度。
+
+### 星光衣橱
+
+布阵时按 **F5**，或点[远征右上角的「衣橱」](docs/衣橱入口.png)。给五名伙伴各选一套装扮，或一键「全员同款」。左右拖动模型可转身，点一下就能看攻击动作。点「保存搭配」让伙伴[穿着新衣上场](docs/换装布阵.png)，Esc 或 F5 放弃本次修改。
+
+![星光衣橱中试穿樱羽花信](docs/星光衣橱.png)
+
+开局即有旅行原装、樱羽花信和[翠竹团团](docs/翠竹团团.png)。其余款式可以随时试穿，达成目标后[结算页会提示解锁](docs/装扮解锁.png)。已有进度同样有效。
+
+| 装扮 | 获得条件 |
+| --- | --- |
+| 星月巡游 | 赢得一场夜巡 |
+| 霜晶幻翼 | 在雪铃山径累计获得 3 颗雪星 |
+| 蜂蜜信使 | 通过无尽试炼第 3 波 |
+| 金叶精灵 | 在 3 道不同棋谜中获得金叶 |
+| [晨曦王冠](docs/晨曦王冠.png) | 通关一次萤火远征 |
+
+装扮跟随伙伴，在星辉工坊也能看到。换装不消耗资源，不改变数值。搭配单独保存在 `user://wardrobe.cfg`。按 **F3** 可以另外更换棋盘背景和地面配色。
 
 ### 一步棋谜
 
@@ -88,7 +106,7 @@ Windows 离线 3D 养成自走棋原型。默认进入六关远征，也可从�
 - 远征布阵时开启夜巡。敌方生命提高 25%，陨星会袭击扎堆的伙伴。胜利额外获得 2 星砂和 1 熟练度。
 - 在无尽试炼中任选三人，每 4 波夜巡、每 5 波菇王。每突破一波最高纪录奖励 1 星砂。失败、平局或退出后结束试炼，远征进度保持原样。
 
-v0.9、v0.8、v0.7、v0.6 和 v0.5 共用 `user://firefly-v5.save` 及备份。如果都不可用，依次尝试迁移 v0.4、v0.3、v0.2 的本机旧档，保留迁移来源。直接从 v0.2 导入时每次历史通关补发 3 星砂，最多计算 100 次。
+v0.10、v0.9、v0.8、v0.7、v0.6 和 v0.5 共用 `user://firefly-v5.save` 及备份。如果都不可用，依次尝试迁移 v0.4、v0.3、v0.2 的本机旧档，保留迁移来源。直接从 v0.2 导入时每次历史通关补发 3 星砂，最多计算 100 次。
 
 ## 工程
 
@@ -101,6 +119,7 @@ v0.9、v0.8、v0.7、v0.6 和 v0.5 共用 `user://firefly-v5.save` 及备份。�
 | `game/rules.gd` | 职业、属性、攻速、射程、双方站位、计时和落点合法性 |
 | `game/battle.gd` | 每秒 60 个逻辑步，广度优先寻路，预留起点和终点，弹丸与同一逻辑步命中结算 |
 | `game/squads.gd`、`squad_view.gd`、`formation_search.gd` | 本机阵容记录、沙盘编辑、战前推演和分帧比较候选站位 |
+| `game/wardrobe.gd`、`wardrobe_view.gd`、`finery.gd` | 装扮解锁、独立存档、试穿和 3D 饰品动画 |
 | `game/puzzles.gd`、`puzzle_view.gd` | 九道一步棋谜、固定战斗参数、走法检查、金叶条件、提示、成绩与题册 |
 | `game/replay.gd`、`replay_view.gd`、`tactic_search.gd` | 战斗回放、时间轴、试演、候选施法方案比较和重试计划面板 |
 | `game/familiar.gd`、`spirit_view.gd`、`spirit_model.gd`、`spirit_gallery.gd` | 灵兽技能和成长、选择与战报、三维模型和灵兽园展示 |
@@ -124,9 +143,10 @@ v0.9、v0.8、v0.7、v0.6 和 v0.5 共用 `user://firefly-v5.save` 及备份。�
 ./build.ps1
 ```
 
-换电脑时可以使用 `./build.ps1 -Godot 'D:/Godot/Godot_v4.5.1-stable_win64_console.exe'` 指定引擎路径。脚本依次运行规则、进度和无窗口自动试玩测试，导出程序、收集许可并打包。下列命令分别跑一步棋谜、阵容手册、棋盘外观、时光沙漏、灵兽、雪境、远征、精致模式演练和流畅模式演练。测试会静音，不会覆盖玩家进度、棋谜成绩、阵容记录或外观偏好。
+换电脑时可以使用 `./build.ps1 -Godot 'D:/Godot/Godot_v4.5.1-stable_win64_console.exe'` 指定引擎路径。脚本依次运行规则、进度和无窗口自动试玩测试，导出程序、收集许可并打包。下列命令分别跑星光衣橱、一步棋谜、阵容手册、棋盘外观、时光沙漏、灵兽、雪境、远征、精致模式演练和流畅模式演练。测试会静音，不会覆盖玩家进度、棋谜成绩、阵容记录或外观偏好。
 
 ```powershell
+./dist/SproutChess/SproutChess.exe --fullscreen --log-file "$PWD/artifacts/release-wardrobe.log" -- --tour --wardrobe --fast
 ./dist/SproutChess/SproutChess.exe --fullscreen --log-file "$PWD/artifacts/release-puzzles.log" -- --tour --puzzles --fast
 ./dist/SproutChess/SproutChess.exe --fullscreen --log-file "$PWD/artifacts/release-squads.log" -- --tour --squads --fast
 ./dist/SproutChess/SproutChess.exe --fullscreen --log-file "$PWD/artifacts/release-style.log" -- --tour --style --fast

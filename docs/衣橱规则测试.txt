@@ -1,0 +1,37 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+WARDROBE combinations=40 enemies=8 unlocks=5 file_roundtrips=8 failures=0
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+DEVICE  mobile 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz window=(64, 64) screen=(0, 0) msaa=0 3d scale=1.0
+DRAWS 0.0 primitives=0.0
+PUZZLE id=1 result=1 ticks=366 alive=2 gold=true
+PUZZLE id=2 result=1 ticks=425 alive=1 gold=true
+PUZZLE id=3 result=1 ticks=418 alive=2 gold=true
+WARDROBE looks=[7, 3, 4, 6, 5] gold=3 expedition_ticks=378 result=1
+TOUR failures=0
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+DEVICE  mobile 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz window=(64, 64) screen=(0, 0) msaa=0 3d scale=1.0
+DRAWS 0.0 primitives=0.0
+TRIAL cleared=3 dust=9 restored=true
+NIGHT result=1 stars=4
+STAGE 1 win=true casts=1 ticks=266 levels=[2, 2, 1, 0, 0]
+STAGE 2 win=true casts=1 ticks=248 levels=[2, 2, 2, 0, 0]
+STAGE 3 win=true casts=2 ticks=338 levels=[2, 3, 2, 0, 0]
+STAGE 4 win=true casts=2 ticks=379 levels=[3, 3, 2, 0, 0]
+STAGE 5 win=true casts=2 ticks=322 levels=[3, 3, 3, 0, 0]
+STAGE 6 win=true casts=2 ticks=378 levels=[3, 4, 3, 0, 0]
+TOUR failures=0
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+DEVICE  mobile 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz window=(64, 64) screen=(0, 0) msaa=0 3d scale=1.0
+DRAWS 0.0 primitives=0.0
+SNOW first try stars=2
+SNOW level=1 ticks=268 mask=7 total=3 dust=9
+SNOW level=2 ticks=272 mask=7 total=6 dust=12
+SNOW level=3 ticks=361 mask=7 total=9 dust=15
+SNOW level=4 ticks=328 mask=7 total=12 dust=18
+SNOW level=5 ticks=366 mask=7 total=15 dust=21
+SNOW level=6 ticks=426 mask=7 total=18 dust=24
+TOUR failures=0
