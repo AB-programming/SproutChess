@@ -3,7 +3,9 @@ const R = preload("res://rules.gd")
 const Battle = preload("res://battle.gd")
 const Garden = preload("res://garden.gd")
 const Piece = preload("res://piece.gd")
-const HUD = preload("res://journey_view.gd")
+const HUD = preload("res://snow_view.gd")
+const Snow=preload("res://snow.gd")
+const Showcase = preload("res://showcase.gd")
 const Chimes = preload("res://chimes.gd")
 const Trek = preload("res://expedition.gd")
 enum Phase {SETUP, FIGHT, FINISH, RESULT}
@@ -32,6 +34,8 @@ var message_until := 0.0
 var round_id := 0
 var fast := true
 var trip := Trek.new()
+var stored_trip: Trek
+var snow_pick:=0
 var on_trip := true
 var popup := ""
 var selected := 0
@@ -42,6 +46,10 @@ var training := R.DEFAULT.duplicate()
 var save_error := false
 var support_effects := []
 var clock := 0.0
+var model:=Showcase.new()
+var inspected:=0
+var item:=0
+var was_moved:=false
 
 func _ready() -> void:
 	var args:=OS.get_cmdline_user_args()
@@ -52,6 +60,7 @@ func _ready() -> void:
 	elif args.has("--tour"):
 		trip.token=0
 	add_child(garden)
+	add_child(model)
 	garden.performance_mode(fast)
 	pawns.resize(6)
 	add_child(sounds)
@@ -60,6 +69,9 @@ func _ready() -> void:
 	hud.host = self
 	layer.add_child(hud)
 	enter_mode()
+	if trip.migrated:
+		save_trip()
+		toast("已将旧进度另存为新版存档")
 	if sandbox_test:
 		var verifier = load("res://tests/verify.gd").new()
 		add_child(verifier)
@@ -67,7 +79,32 @@ func _ready() -> void:
 
 func save_trip() -> void:
 	if on_trip and not sandbox_test:
-		save_error = not trip.persist()
+		var state:=stored_trip if stored_trip!=null else trip
+		save_error = not state.persist()
+
+func open_map(index:int=-1) -> void:
+	snow_pick=index
+	if index<0:
+		snow_pick=0
+		while Snow.available(trip.book.medals,snow_pick+1): snow_pick+=1
+	popup="snow_map"
+
+func start_snow() -> void:
+	if not trip.offers.is_empty() or trip.trial_wave>0: return
+	var next:=Trek.new()
+	if not next.start_snow(trip,snow_pick): return
+	if stored_trip==null: stored_trip=trip
+	trip=next
+	enter_mode()
+	sounds.play("snow")
+
+func leave_side_mode() -> void:
+	if stored_trip==null: return
+	trip=stored_trip
+	stored_trip=null
+	enter_mode()
+	save_trip()
+	toast("已返回远征，原阵容已恢复")
 
 func enter_mode() -> void:
 	popup=""
@@ -81,17 +118,20 @@ func enter_mode() -> void:
 			popup="gifts"
 
 func rebuild() -> void:
+	garden.set_night(on_trip and trip.night)
+	garden.set_snow(trip.snow_stage)
+	if trip.snow_stage>=0: trip.cells=cells.duplicate()
 	game.reset(cells,trip.encounter() if on_trip else {})
 	for u in game.units:
 		var existing=pawns[u.id]
-		if existing and existing.role==u.role:
-			continue
-		if existing:
+		if existing and existing.role!=u.role:
 			existing.free()
-		var piece:=Piece.new()
-		add_child(piece)
-		piece.build(u.id,u.role)
-		pawns[u.id]=piece
+		if not is_instance_valid(existing):
+			var piece:=Piece.new()
+			add_child(piece)
+			piece.build(u.id,u.role)
+			pawns[u.id]=piece
+		pawns[u.id].dress(u.spec.get("gear",-1),on_trip and u.side==0 and trip.book.rank(u.role)==3)
 
 func arrange(formation: Array) -> void:
 	cells = formation.duplicate()
@@ -121,6 +161,9 @@ func start_round() -> void:
 	if on_trip:
 		trip.cells=cells.duplicate()
 		save_trip()
+	garden.show_runes(false)
+	# A retry from the board keeps the encounter but starts a new settlement.
+	if trip.snow_stage>=0: trip.reward={}
 	pressed = ""
 	phase = Phase.FIGHT
 	speed = 1
@@ -151,9 +194,19 @@ func _physics_process(_delta: float) -> void:
 						pawns[e.from].swing = 1.0
 						if game.units[e.from].spec.reach >= 2:
 							sounds.play("cast")
-					"heal":
+					"heal","revive","freeze":
 						var u:=game.units[e.to]
-						support_effects.append({"type":"heal","world":Garden.spot(u.pos(),0.66),"value":e.amount,"time":elapsed})
+						support_effects.append({"type":e.type,"world":Garden.spot(u.pos(),0.66),"value":e.get("amount",0),"time":elapsed})
+					"ice","blizzard":
+						sounds.play("ice")
+						for target in game.units:
+							if target.hp>0 and target.side==int(e.type=="ice"):
+								support_effects.append({"type":"ice","world":Garden.spot(target.pos(),0.45),"time":elapsed})
+					"warn":
+						sounds.play("back")
+					"meteor":
+						sounds.play("clack")
+						support_effects.append({"type":"meteor","world":Garden.spot(e.pos,0.08),"time":elapsed})
 					"rain","thunder":
 						sounds.play("go")
 						for u in game.units:
@@ -180,7 +233,8 @@ func _physics_process(_delta: float) -> void:
 						phase = Phase.FINISH
 						finish_time = elapsed
 						if on_trip:
-							trip.settle(game.result==Battle.Outcome.WIN)
+							if trip.snow_stage>=0: trip.settle_snow(game)
+							else: trip.settle(game.result==Battle.Outcome.WIN,game.units)
 							save_trip()
 			if phase != Phase.FIGHT:
 				break
@@ -226,7 +280,8 @@ func _process(dt: float) -> void:
 					p.facing = atan2(d.x,d.y)
 			elif u.hp>0:
 				p.facing = 0.0
-		p.animate(u,dt*speed,elapsed,u.id==held,phase==Phase.RESULT and game.result!=Battle.Outcome.DRAW and u.hp>0)
+		if u.frozen==0 or u.hp==0 or phase!=Phase.FIGHT:
+			p.animate(u,dt*speed,elapsed,u.id==held,phase==Phase.RESULT and game.result!=Battle.Outcome.DRAW and u.hp>0)
 	while not fx.is_empty() and elapsed-fx[0].time>0.83:
 		fx.pop_front()
 	while not support_effects.is_empty() and elapsed-support_effects[0].time>0.87:
@@ -277,6 +332,13 @@ func toast(line: String) -> void:
 	message = line
 	message_until = clock+1.85
 
+func inspect(hero: int) -> void:
+	inspected=hero
+	item=maxi(0,trip.book.slots[hero])
+	popup="workshop"
+	message=""
+	model.display(hero,trip.book.slots[hero],trip.book.rank(hero)==3)
+
 func _camp_action(key: String) -> void:
 	if key.begins_with("hero"):
 		selected=key.trim_prefix("hero").to_int()
@@ -312,11 +374,53 @@ func _camp_action(key: String) -> void:
 	elif key=="reset_trip":
 		popup="restart"
 	elif key=="journal":
-		popup="journal"
+		if trip.snow_stage>=0: open_map(trip.snow_stage)
+		else: popup="trial_help" if trip.trial_wave>0 else "journal"
+	elif key=="snow_map":
+		open_map()
+	elif key.begins_with("snow_pick"):
+		snow_pick=key.trim_prefix("snow_pick").to_int()
+	elif key=="snow_enter":
+		start_snow()
+		return
+	elif key=="trial":
+		if stored_trip==null and trip.can_manage():
+			stored_trip=trip
+			trip=Trek.new()
+			trip.start_trial(stored_trip)
+			enter_mode()
+			popup="trial_help"
+	elif key=="leave":
+		leave_side_mode()
+	elif key=="workshop":
+		inspect(trip.team[0])
+	elif key.begins_with("profile"):
+		inspect(key.trim_prefix("profile").to_int())
+	elif key.begins_with("item"):
+		item=key.trim_prefix("item").to_int()
+		message=""
+	elif key=="equip":
+		if trip.can_manage() and trip.book.equip(inspected,item,trip.clears):
+			model.display(inspected,trip.book.slots[inspected],trip.book.rank(inspected)==3)
+			arrange(cells)
+			save_trip()
+			toast("已装备" if trip.book.slots[inspected]==item else "已卸下")
+			sounds.play("go")
+			return
+	elif key=="night" and trip.can_manage():
+		trip.night=not trip.night
+		arrange(cells)
+		save_trip()
+		toast("夜巡开启   ·   注意陨星" if trip.night else "已返回白昼")
+	elif key=="turn":
+		if not was_moved: model.play()
 	elif key=="bonds":
 		popup="bonds"
 	elif key=="back":
-		if popup=="restart" and trip.completed:
+		if popup=="workshop":
+			model.render_target_update_mode=SubViewport.UPDATE_DISABLED
+			message=""
+		if popup in ["restart","snow_map"] and trip.completed:
 			popup="victory"
 		elif popup!="gifts":
 			popup=""
@@ -330,6 +434,12 @@ func command(key: String) -> void:
 		"mode":
 			if phase!=Phase.SETUP or held>=0:
 				return
+			if trip.snow_stage>=0:
+				leave_side_mode()
+				return
+			if trip.trial_wave>0:
+				popup="leave_trial"
+				return
 			if not on_trip:
 				training=cells.duplicate()
 			on_trip=not on_trip
@@ -338,8 +448,9 @@ func command(key: String) -> void:
 		"pause":
 			if phase==Phase.FIGHT:
 				paused=not paused
-		"rain","thunder":
+		"rain","thunder","ice":
 			if phase==Phase.FIGHT and on_trip and not paused:
+				if key=="ice" and not game.ice: return
 				if not game.cast(key) and game.casts>0:
 					toast("战术正在蓄力")
 		"deploy":
@@ -368,7 +479,17 @@ func command(key: String) -> void:
 			if phase==Phase.SETUP:
 				start_round()
 			elif phase==Phase.RESULT:
-				if on_trip and game.result==Battle.Outcome.WIN:
+				if trip.snow_stage>=0:
+					var won:bool=game.result==Battle.Outcome.WIN
+					arrange(cells)
+					if won: open_map(mini(trip.snow_stage+1,Snow.STAGES.size()-1))
+				elif trip.trial_wave>0:
+					if game.result==Battle.Outcome.WIN:
+						trip.next_wave()
+						arrange(cells)
+					else:
+						leave_side_mode()
+				elif on_trip and game.result==Battle.Outcome.WIN:
 					popup="victory" if trip.completed else "gifts"
 					arrange(cells)
 				else:
@@ -393,7 +514,7 @@ func _input(e: InputEvent) -> void:
 			pressed = ""
 			if held>=0:
 				release_piece(true)
-			elif popup in ["camp","restart","journal","bonds"]:
+			elif popup in ["camp","restart","journal","bonds","workshop","trial_help","leave_trial","snow_map"]:
 				if swapping: swapping=false
 				else: command("back")
 			elif phase==Phase.FIGHT:
@@ -404,6 +525,8 @@ func _input(e: InputEvent) -> void:
 			command("quality")
 		elif e.keycode==KEY_Q:
 			command("rain")
+		elif e.keycode==KEY_R:
+			command("ice")
 		elif e.keycode==KEY_E:
 			command("thunder")
 		elif e.keycode in [KEY_P,KEY_SPACE] and phase==Phase.FIGHT:
@@ -412,12 +535,18 @@ func _input(e: InputEvent) -> void:
 			command("main")
 	if e is InputEventMouseMotion:
 		pointer = e.position
+		if pressed=="turn":
+			model.angle+=e.relative.x*0.015
+			if pointer.distance_to(grab_at)>4: was_moved=true
 		if held>=0 and (not moving or garden.cell_at(pointer)!=preview_cell):
 			drag_to(pointer)
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
 		pointer = e.position
 		if e.pressed and held<0:
 			pressed = hud.action(pointer)
+			if pressed=="turn":
+				was_moved=false
+				grab_at=pointer
 			if pressed.is_empty() and phase==Phase.SETUP:
 				held = pick(pointer)
 				if held>=0:

@@ -12,13 +12,17 @@ const AXE := 2
 const BLOOM := 3
 const EMBER := 4
 const KING := 5
+const HARE := 6
+const STAG := 7
 const CLASSES := [
 	{ "name":"近卫", "hp":158, "damage":19, "reach":1.43, "charge":21, "period":66 },
 	{ "name":"射手", "hp":88, "damage":28, "reach":3.85, "charge":20, "period":57 },
 	{ "name":"斧卫", "hp":132, "damage":22, "reach":1.43, "charge":18, "period":54 },
 	{ "name":"花医", "hp":101, "damage":15, "reach":3.65, "charge":19, "period":62 },
 	{ "name":"焰术师", "hp":84, "damage":27, "reach":3.55, "charge":25, "period":74 },
-	{ "name":"赤冠菇王", "hp":245, "damage":24, "reach":1.45, "charge":24, "period":67 }
+	{ "name":"赤冠菇王", "hp":245, "damage":24, "reach":1.45, "charge":24, "period":67 },
+	{ "name":"雪兔", "hp":92, "damage":19, "reach":3.95, "charge":18, "period":56 },
+	{ "name":"霜角鹿王", "hp":278, "damage":29, "reach":1.5, "charge":22, "period":61 }
 ]
 const TALENTS := [
 	["橡木盾","每次受击减免 4 点伤害","站在前排吸收火力"],
@@ -29,6 +33,13 @@ const TALENTS := [
 	["震地","每三锤触发一次全场冲击","留好治疗时机"]
 ]
 const ROLES := [GUARD, GUARD, RANGER, GUARD, GUARD, RANGER]
+const MASTERED := [
+	["橡木盾","每次受击减免 7 点伤害","与装备、祝福和羁绊叠加"],
+	["逐星箭","每三发星弹有一发伤害翻倍","远望使射程延长 1 格"],
+	["裂风斩","生命低于 70% 时伤害提高 50%","侧翼突进，收割残血"],
+	["花露","出手时为血量比例最低的友军","回复自身攻击力 155% 的生命"],
+	["焰爆","命中时，对目标身旁的敌人","额外造成 90% 的溅射伤害"]
+]
 const DEFAULT := [Vector2i(1,3), Vector2i(4,4), Vector2i(2,5)]
 const EXPOSED := [Vector2i(2,5), Vector2i(4,4), Vector2i(1,3)]
 const OPPONENT := [Vector2i(2,1), Vector2i(4,1), Vector2i(1,0)]

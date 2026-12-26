@@ -1,0 +1,21 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+Vulkan 1.4.303 - Forward Mobile - Using Device #0: NVIDIA - NVIDIA GeForce MX350
+
+DEVICE NVIDIA GeForce MX350 mobile 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz window=(1600, 900) screen=(1920, 1080) msaa=0 3d scale=1.0
+DRAWS 486.0 primitives=112052.0
+SNOW first try stars=2
+SNOW level=1 ticks=268 mask=7 total=3 dust=9
+SNOW level=2 ticks=272 mask=7 total=6 dust=12
+SNOW level=3 ticks=361 mask=7 total=9 dust=15
+SNOW level=4 ticks=328 mask=7 total=12 dust=18
+SNOW level=5 ticks=366 mask=7 total=15 dust=21
+SNOW level=6 ticks=426 mask=7 total=18 dust=24
+CAPTURE winter-entry (1600, 900)
+CAPTURE snow-map (1600, 900)
+CAPTURE snow-board (1600, 900)
+CAPTURE snow-complete2 (1600, 900)
+CAPTURE snow-ice (1600, 900)
+CAPTURE snow-stag (1600, 900)
+CAPTURE snow-complete5 (1600, 900)
+CAPTURE snow-full (1600, 900)
+TOUR failures=0

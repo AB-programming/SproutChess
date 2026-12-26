@@ -1,0 +1,34 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+Vulkan 1.4.303 - Forward Mobile - Using Device #0: NVIDIA - NVIDIA GeForce MX350
+
+DEVICE NVIDIA GeForce MX350 mobile 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz window=(1600, 900) screen=(1920, 1080) msaa=0 3d scale=1.0
+DRAWS 483.0 primitives=111248.0
+TRIAL cleared=1 dust=7 restored=true
+NIGHT result=1 stars=4
+STAGE 1 win=true casts=1 ticks=266 levels=[2, 2, 1, 0, 0]
+STAGE 2 win=true casts=1 ticks=248 levels=[2, 2, 2, 0, 0]
+STAGE 3 win=true casts=2 ticks=338 levels=[2, 3, 2, 0, 0]
+STAGE 4 win=true casts=2 ticks=379 levels=[3, 3, 2, 0, 0]
+STAGE 5 win=true casts=2 ticks=322 levels=[3, 3, 3, 0, 0]
+STAGE 6 win=true casts=2 ticks=378 levels=[3, 4, 3, 0, 0]
+CAPTURE trial-help (1600, 900)
+CAPTURE trial (1600, 900)
+CAPTURE trial-win (1600, 900)
+CAPTURE trial-boss (1600, 900)
+CAPTURE workshop (1600, 900)
+CAPTURE profile (1600, 900)
+CAPTURE night-quality (1600, 900)
+CAPTURE night (1600, 900)
+CAPTURE forecast (1600, 900)
+CAPTURE night-end (1600, 900)
+CAPTURE adventure (1600, 900)
+CAPTURE bonds (1600, 900)
+CAPTURE camp (1600, 900)
+CAPTURE healer (1600, 900)
+CAPTURE journal (1600, 900)
+CAPTURE lightning (1600, 900)
+CAPTURE summary (1600, 900)
+CAPTURE blessings (1600, 900)
+CAPTURE boss (1600, 900)
+CAPTURE victory (1600, 900)
+TOUR failures=0

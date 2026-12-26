@@ -28,6 +28,26 @@ var death := 0.0
 var lift := 0.0
 var facing := 0.0
 var shadow: Node3D
+var accessory: Node3D
+var charm_id:=-1
+var crowned:=false
+var showcase:=false
+
+func dress(item:int, veteran:bool) -> void:
+	if item==charm_id and crowned==veteran: return
+	if accessory: accessory.free()
+	charm_id=item
+	crowned=veteran
+	accessory=S.node(self)
+	if veteran:
+		S.ring(accessory,Vector3(0,0.111,0),0.34,0.018,GOLD,0.45)
+	if item<0: return
+	var hue:Color=preload("res://collection.gd").ITEMS[item][3]
+	var gem:=S.node(accessory,Vector3(0,0.107,0.338))
+	gem.rotation.x=-0.72
+	S.cyl(gem,Vector3.ZERO,0.081,0.038,GOLD,1,8).rotation.x=PI/2
+	S.star(gem,Vector3(0,0,0.022),0.089,hue,0.53,4)
+	S.ring(accessory,Vector3(0,0.044,0),0.401,0.015,hue,0.73)
 
 func build(i: int, kind: int = -1) -> void:
 	id = i
@@ -70,6 +90,8 @@ func build(i: int, kind: int = -1) -> void:
 		R.BLOOM: _florist()
 		R.EMBER: _firefox()
 		R.KING: _monarch()
+		R.HARE: _hare()
+		R.STAG: _stag()
 	S.fuse(body)
 	var shader := Shader.new()
 	shader.code = """shader_type spatial;
@@ -196,7 +218,7 @@ func animate(u, dt: float, t: float, dragging: bool, won: bool) -> void:
 	var forward := Vector3(sin(body.rotation.y),0,cos(body.rotation.y))
 	body.position = Vector3(0,0.107+cheer+absf(walk)*0.065+0.009*breath,0)+forward*(strike*0.166-wind*0.062-recoil*0.099)
 	body.scale = Vector3(1.0-squash*0.5,1.0+squash+breath*0.017,1.0-squash*0.5)
-	head.rotation.x = -0.49*maxf(0.1,cos(body.rotation.y))+0.038*breath-0.18*recoil
+	head.rotation.x = (-0.13 if showcase else -0.49*maxf(0.1,cos(body.rotation.y)))+0.038*breath-0.18*recoil
 	head.rotation.z = sin(t*1.64+id)*0.039
 	var blink := fmod(t+id*1.14,3.87)<0.114
 	for eye in eyes:
@@ -206,7 +228,7 @@ func animate(u, dt: float, t: float, dragging: bool, won: bool) -> void:
 		feet[k].position.y = maxf(0.0,feet[k].position.z)*0.56
 	arm.rotation.x = 0.12+0.07*breath-1.16*wind + strike*(1.44 if u.spec.reach<2 else 0.96)-cheer*5+walk*0.27
 	arm.rotation.z = (0.39*wind-0.46*strike) if u.spec.reach<2 else -0.09
-	if role==R.KING:
+	if role in [R.KING,R.STAG]:
 		body.scale *= 1.13
 		body.rotation.z+=wind*0.25-strike*0.18
 	shadow.visible = not dragging
@@ -287,6 +309,51 @@ func _firefox() -> void:
 	for k in [-1,0,1]:
 		S.ball(weapon,Vector3(k*0.081,0.502,0),Vector3(0.153,0.38-abs(k)*0.175,0.19),Color("ff641d"),0.45).rotation.z=-k*0.41
 	S.ball(weapon,Vector3(0,0.481,0.081),Vector3(0.127,0.216,0.12),Color("ffdf55"),0.6)
+
+func _hare() -> void:
+	var ice:=Color("89d5fb")
+	var white:=Color("f2ffff")
+	_cloak(Color("3476ad"))
+	S.ball(head,Vector3(0,0.074,-0.065),Vector3(0.775,0.655,0.68),white)
+	for k in [-1,1]:
+		var ear:=S.node(head,Vector3(0.139*k,0.25,-0.03))
+		ear.rotation.z=-k*(0.26 if k==1 else 0.47)
+		S.ball(ear,Vector3(0,0.195,0),Vector3(0.195,0.494,0.169),white)
+		S.ball(ear,Vector3(0,0.21,0.049),Vector3(0.117,0.349,0.093),Color("ff96b2"))
+		S.ball(head,Vector3(k*0.318,-0.014,0.063),Vector3(0.157,0.255,0.235),ice)
+	S.ball(head,Vector3(0,0.139,0.031),Vector3(0.769,0.135,0.615),ice)
+	S.star(head,Vector3(0,0.146,0.336),0.1,white,0.25,6)
+	S.ring(body,Vector3(0,0.406,0),0.227,0.062,Color("ef4868"))
+	S.ball(body,Vector3(0,0.224,-0.314),Vector3.ONE*0.225,white)
+	S.cyl(weapon,Vector3(0,0.456,0),0.116,0.242,ice,0.02,6,0.42)
+	for k in [-1,1]:
+		S.cyl(weapon,Vector3(0.096*k,0.414,0),0.077,0.192,white,0.01,5).rotation.z=-0.66*k
+
+func _stag() -> void:
+	var navy:=Color("3453a4")
+	var crystal:=Color("57daff")
+	var ivory:=Color("f2fdff")
+	_cloak(navy)
+	S.ball(head,Vector3(0,0.10,-0.053),Vector3(0.748,0.625,0.703),navy)
+	for k in [-1,1]:
+		S.ball(head,Vector3(0.352*k,0.048,0.035),Vector3(0.152,0.362,0.2),ivory).rotation.z=-1.11*k
+		var horn:=S.node(head,Vector3(k*0.228,0.256,-0.045))
+		horn.rotation.z=-0.26*k
+		S.cyl(horn,Vector3(0,0.163,0),0.071,0.384,GOLD,0.64,8)
+		S.cyl(horn,Vector3(0,0.389,0),0.064,0.212,crystal,0.02,6,0.55)
+		for j in [-1,1]:
+			var antler:=S.node(horn,Vector3(0,0.167-0.052*j,0))
+			antler.rotation.z=-k*j*0.92
+			S.cyl(antler,Vector3(0,0.083,0),0.052,0.179,GOLD,0.66,7)
+			S.cyl(antler,Vector3(0,0.212,0),0.052,0.14,crystal,0,5,0.6)
+		S.ball(head,Vector3(k*0.157,0.13,0.229),Vector3(0.38,0.096,0.097),GOLD).rotation.z=0.28*k
+		S.ball(body,Vector3(k*0.20,0.409,0.107),Vector3(0.31,0.216,0.211),ivory)
+	S.star(head,Vector3(0,0.188,0.317),0.13,crystal,0.55,4)
+	S.ring(body,Vector3(0,0.361,0),0.22,0.058,ivory)
+	S.cyl(body,Vector3(0,0.298,0.26),0.075,0.115,GOLD,0.58,12)
+	S.ring(weapon,Vector3(0,0.498,0),0.169,0.032,GOLD,0.24).rotation.x=PI/2
+	S.star(weapon,Vector3(0,0.496,0.015),0.193,crystal,0.51,6)
+	S.ball(weapon,Vector3(0,0.494,0.072),Vector3.ONE*0.124,ivory,0.7)
 
 func _monarch() -> void:
 	_cloak(Color("792c5c"))

@@ -14,6 +14,16 @@ var marker: Node3D
 var pad: MeshInstance3D
 var petals := []
 var key_light: DirectionalLight3D
+var forest_art: TextureRect
+var moonlight: DirectionalLight3D
+var lamps: Node3D
+var nocturnal:=false
+var snow:Node3D
+var board: Node3D
+var board_view: SubViewport
+var board_art: TextureRect
+var board_sun: DirectionalLight3D
+var board_rim: DirectionalLight3D
 
 static func spot(cell: Vector2, height := 0.0) -> Vector3:
 	return Vector3(cell.x-2.5,height,cell.y-2.5)
@@ -54,6 +64,7 @@ func _ready() -> void:
 	sun.shadow_blur = 1.4
 	sun.shadow_bias = 0.035
 	var rim := DirectionalLight3D.new()
+	moonlight=rim
 	add_child(rim)
 	rim.rotation_degrees = Vector3(-28,153,0)
 	rim.light_energy = 0.25
@@ -62,20 +73,31 @@ func _ready() -> void:
 	_meadow()
 	S.batch(deco)
 	_cache_forest(sun,rim,env)
-	deco = S.node(self)
+	board = S.node(self)
+	deco = S.node(board)
 	_board()
 	S.batch(deco)
+	_prepare_board_cache(env)
 	marker = S.node(self)
 	pad = S.box(marker,Vector3(0,0.025,0),Vector3(0.87,0.038,0.87),TEAL,0.018)
 	S.cyl(marker,Vector3(0,0.048,0),0.33,0.008,Color("1f304477"))
 	S.ring(marker,Vector3(0,0.054,0),0.345,0.018,Color("fffbdc"),0.5)
 	marker.hide()
+	lamps=S.node(self)
+	for side in [-1,1]:
+		for i in 5:
+			var p:=Vector3(3.68*side,0.27,-2.5+i*1.29)
+			S.ball(lamps,p,Vector3(0.184,0.265,0.184),Color("ffe3a2"),1.25,12)
+			S.cyl(lamps,p+Vector3.UP*0.126,0.13,0.09,Color("463166"),0.36,8)
+			S.ring(lamps,p-Vector3.UP*0.084,0.093,0.014,GOLD,0.3)
+			S.ball(lamps,p,Vector3.ONE*0.38,Color("ffbd5030"),0,10)
+	S.batch(lamps)
+	lamps.hide()
 	for i in 40:
 		var bit := S.ball(self,Vector3.ZERO,Vector3(0.035,0.052,0.035),Color("fff899"),1.35,8)
 		petals.append([bit,rng.randf_range(3.45,6.5)*(1 if i%2 == 0 else -1),rng.randf_range(-4,4),rng.randf()*TAU])
 
-# Render the fixed forest once per window size. The board, units, particles
-# and their shadows remain live 3D geometry at the window's full resolution.
+# Render the fixed forest once per window size.
 func _cache_forest(sun: DirectionalLight3D, rim: DirectionalLight3D, env: Environment) -> void:
 	var forest := SubViewport.new()
 	forest.world_3d = World3D.new()
@@ -95,6 +117,7 @@ func _cache_forest(sun: DirectionalLight3D, rim: DirectionalLight3D, env: Enviro
 	canvas.layer = -1
 	add_child(canvas)
 	var image := TextureRect.new()
+	forest_art=image
 	canvas.add_child(image)
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.texture = forest.get_texture()
@@ -103,13 +126,100 @@ func _cache_forest(sun: DirectionalLight3D, rim: DirectionalLight3D, env: Enviro
 	env.background_mode = Environment.BG_CANVAS
 	env.background_canvas_max_layer = -1
 
+# The camera is fixed. In fast mode the board only changes on a new palette,
+# a window resize, or when picking up or dropping a piece. Keep animated
+# pieces, the drop marker, shadows under the bases and particles live.
+func _prepare_board_cache(env:Environment) -> void:
+	board_view=SubViewport.new()
+	board_view.world_3d=World3D.new()
+	board_view.transparent_bg=true
+	board_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	add_child(board_view)
+	var lighting:=env.duplicate() as Environment
+	lighting.background_mode=Environment.BG_COLOR
+	board_view.world_3d.environment=lighting
+	board_sun=key_light.duplicate()
+	board_sun.shadow_enabled=false
+	board_rim=moonlight.duplicate()
+	board_view.add_child(board_sun)
+	board_view.add_child(board_rim)
+	board_view.add_child(camera.duplicate())
+	board_art=TextureRect.new()
+	forest_art.get_parent().add_child(board_art)
+	board_art.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	board_art.texture=board_view.get_texture()
+	board_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	board_art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	board_art.hide()
+	get_viewport().size_changed.connect(_refresh_board)
+
+func _refresh_board() -> void:
+	if not board_art.visible: return
+	var size:=get_window().size
+	var height:=mini(size.y,roundi(size.x*9.0/16.0))
+	board_view.size=Vector2i(roundi(height*16.0/9.0),height)
+	board_sun.light_color=key_light.light_color
+	board_sun.light_energy=key_light.light_energy
+	board_rim.light_color=moonlight.light_color
+	board_rim.light_energy=moonlight.light_energy
+	board_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+
+func set_night(enabled: bool) -> void:
+	if enabled==nocturnal: return
+	nocturnal=enabled
+	_palette()
+
+func set_snow(stage:int) -> void:
+	if stage<0 and not snow: return
+	if not snow:
+		snow=preload("res://snow_field.gd").new()
+		add_child(snow)
+	if stage!=snow.stage:
+		snow.configure(stage)
+		_palette()
+	show_runes(stage>=0)
+
+func show_runes(active:bool) -> void:
+	if snow: snow.runes.visible=active
+
+func _palette() -> void:
+	var cold:bool=snow!=null and snow.visible
+	var enabled:=nocturnal and not cold
+	forest_art.material=snow.winter if cold else null
+	forest_art.modulate=Color("6258b5") if enabled else Color.WHITE
+	lamps.visible=enabled
+	key_light.light_color=Color("c1ceff" if enabled else "fff0d6")
+	key_light.light_energy=0.62 if enabled else 0.88
+	moonlight.light_color=Color("ffa9f1" if enabled else "ffe6b4")
+	moonlight.light_energy=0.65 if enabled else 0.25
+	if cold:
+		key_light.light_color=Color("e6f6ff")
+		moonlight.light_color=Color("c29eff")
+		moonlight.light_energy=0.55
+	for cell:Vector2i in colors:
+		var idx: int=(cell.x+cell.y)%2
+		var palette:=["f4dfb8","dbb48a","c8e5c6","96c9b4"]
+		if enabled: palette=["ac8dba","8473ab","65acbc","5083a7"]
+		if cold: palette=["f4e5ed","dbbcda","afdcf6","7abbe2"]
+		colors[cell]=Color(palette[idx+(2 if cell.y>=3 else 0)])
+	for bit in petals:
+		bit[0].scale=Vector3(0.072,0.081,0.072) if enabled else Vector3(0.035,0.052,0.035)
+	_refresh_board()
+
 func performance_mode(fast: bool) -> void:
 	key_light.shadow_enabled = not fast
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if fast else Viewport.MSAA_2X
+	if fast!=board_art.visible:
+		board.reparent(board_view if fast else self,false)
+		board_art.visible=fast
+		_refresh_board()
 
 func _process(_delta: float) -> void:
 	var t := Time.get_ticks_msec()*0.001
 	for item in petals:
+		if snow and snow.visible:
+			item[0].visible=false
+			continue
 		var phase: float = t*0.62 + item[3]
 		item[0].position = Vector3(item[1]+0.3*sin(phase),0.46+0.59*sin(phase*1.5),item[2]+0.17*cos(phase))
 		item[0].visible = cos(phase)>-0.55
@@ -127,7 +237,7 @@ func _board() -> void:
 			var tint := (x+y)%2
 			var c := Color((["f4dfb8","dbb48a"] if y < 3 else ["c8e5c6","96c9b4"])[tint])
 			colors[cell] = c
-			tiles[cell] = S.box(self,spot(cell,-0.058),Vector3(0.988,0.116,0.988),c,0.047)
+			tiles[cell] = S.box(board,spot(cell,-0.058),Vector3(0.988,0.116,0.988),c,0.047)
 	for side in [-1,1]:
 		for z in [-1,1]:
 			var p := Vector3(side*3.13,0.0,z*3.13)
@@ -147,6 +257,7 @@ func _board() -> void:
 		S.box(deco,Vector3((i-8.5)/3,0.012,0),Vector3(0.19,0.03,0.044),Color("fff7d2"),0.013,0.15)
 
 func preview(held: int, cell: Vector2i, cells: Array) -> void:
+	var changed:=false
 	for p: Vector2i in tiles:
 		var c: Color = colors[p]
 		if held >= 0:
@@ -154,7 +265,11 @@ func preview(held: int, cell: Vector2i, cells: Array) -> void:
 				c = c.darkened(0.21)
 			elif R.legal(cells,held,p):
 				c = c.lerp(TEAL,0.23)
-		tiles[p].material_override = S.paint(c)
+		var paint:=S.paint(c)
+		if tiles[p].material_override!=paint:
+			tiles[p].material_override=paint
+			changed=true
+	if changed: _refresh_board()
 	marker.visible = held >= 0 and tiles.has(cell)
 	if marker.visible:
 		marker.position = spot(cell)

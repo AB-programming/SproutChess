@@ -1,6 +1,10 @@
 extends RefCounted
 const R = preload("res://rules.gd")
-const SAVE := "user://firefly-v2.save"
+const Collection = preload("res://collection.gd")
+const Snow=preload("res://snow.gd")
+const SAVE := "user://firefly-v4.save"
+const PREVIOUS := "user://firefly-v3.save"
+const LEGACY := "user://firefly-v2.save"
 const PRICE := [4,3,5,7,0]
 const START := [Vector2i(1,3),Vector2i(4,3),Vector2i(2,5)]
 const BONDS := [
@@ -49,6 +53,62 @@ var clears := 0
 var hard := false
 var completed := false
 var token := 0
+var book := Collection.new()
+var night := false
+var reward := {}
+var migrated := false
+var trial_wave := 0
+var trial_finished := false
+var trial_lineup := {}
+var snow_stage := -1
+
+func side_mode() -> bool:
+	return trial_wave>0 or snow_stage>=0
+
+func start_snow(source, index:int) -> bool:
+	if not Snow.available(source.book.medals,index): return false
+	book=source.book
+	team=source.team.duplicate()
+	cells=source.cells.duplicate()
+	levels=[2,2,2,2,2]
+	coins=0
+	snow_stage=index
+	return true
+
+# A trial borrows only the permanent collection. Never serialize the temporary team.
+func start_trial(source) -> void:
+	book=source.book
+	team=source.team.duplicate()
+	cells=source.cells.duplicate()
+	levels=[2,2,2,2,2]
+	coins=0
+	next_wave()
+
+func next_wave() -> void:
+	trial_wave+=1
+	trial_finished=false
+	night=trial_wave%4==0
+	var boss:=trial_wave%5==0
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=trial_wave*349+257
+	var pool:=[R.GUARD,R.AXE,R.RANGER,R.BLOOM,R.EMBER]
+	var roles:=[R.KING if boss else pool.pop_at(rng.randi_range(0,1))]
+	for j in 2:
+		roles.append(pool.pop_at(rng.randi_range(0,pool.size()-1)))
+	var left:=rng.randi_range(0,1)
+	var middle:=rng.randi_range(2,3)
+	var right:=rng.randi_range(4,5)
+	var pos:=[Vector2i(middle,2),Vector2i(left,1 if roles[1] in [0,2] else 0),Vector2i(right,1 if roles[2] in [0,2] else 0)]
+	var tip:=["可免费更换阵容","失败或平局即结束"]
+	if night: tip=["夜巡波次，分散站位","小心陨星"]
+	elif boss: tip=["菇王每三锤震地","预留春雨治疗"]
+	elif R.EMBER in roles: tip=["当心焰术师的溅射","别扎堆进攻"]
+	elif R.BLOOM in roles: tip=["花医在后方治疗","从侧翼绕过去"]
+	trial_lineup={"name":"第 %d 波"%trial_wave,"foes":roles,"cells":pos,"power":0.89+0.082*(trial_wave-1),"tip":tip}
+
+func wave_data() -> Dictionary:
+	if snow_stage>=0: return Snow.STAGES[snow_stage]
+	return trial_lineup if trial_wave>0 else STAGES[stage]
 
 func _init() -> void:
 	token = randi()
@@ -57,25 +117,33 @@ func restart(challenge: bool) -> void:
 	if challenge and clears==0:
 		return
 	var wins := clears
+	var keep := book.state()
 	var fresh = get_script().new()
 	_import(fresh.snapshot())
+	book.load_state(keep)
 	clears = wins
 	hard = challenge
 
 func snapshot() -> Dictionary:
 	return {"stage":stage,"coins":coins,"team":team.duplicate(),"levels":levels.duplicate(),
 		"cells":cells.duplicate(),"gifts":gifts.duplicate(),"offers":offers.duplicate(),
-		"losses":losses,"attempts":attempts,"clears":clears,"hard":hard,"completed":completed,"token":token}
+		"losses":losses,"attempts":attempts,"clears":clears,"hard":hard,"completed":completed,"token":token,
+		"night":night,"book":book.state()}
 
 func _import(d: Dictionary) -> void:
 	for key in snapshot():
-		set(key,d[key])
+		if key=="book":
+			book.load_state(d.book)
+		else:
+			set(key,d[key])
+	reward={}
 
 func valid(d: Dictionary) -> bool:
 	var schema := snapshot()
 	for key in schema:
 		if not d.has(key) or typeof(schema[key])!=typeof(d[key]):
 			return false
+	if not book.valid(d.book): return false
 	if d.stage<0 or d.stage>=STAGES.size() or d.coins<0 or d.coins>200 or d.losses<0 or d.attempts<0 or d.clears<0:
 		return false
 	if d.levels.size()!=5 or d.team.size()!=3 or d.cells.size()!=3 or d.offers.size() not in [0,3]:
@@ -97,19 +165,37 @@ func valid(d: Dictionary) -> bool:
 			return false
 	return true
 
-func restore(path:=SAVE) -> bool:
-	for candidate in [path,path+".bak"]:
+func restore(path:=SAVE, legacy: String="", previous: String="") -> bool:
+	var sources: Array=[path,path+".bak"]
+	if path==SAVE:
+		legacy=LEGACY
+		previous=PREVIOUS
+	if not previous.is_empty(): sources.append_array([previous,previous+".bak"])
+	if not legacy.is_empty(): sources.append_array([legacy,legacy+".bak"])
+	for candidate in sources:
 		if not FileAccess.file_exists(candidate):
 			continue
 		var file := FileAccess.open(candidate,FileAccess.READ)
 		if file and file.get_length()>=4 and file.get_length()<32768:
 			var data = file.get_var(false)
-			if data is Dictionary and valid(data):
+			if not data is Dictionary: continue
+			if candidate==previous or candidate==previous+".bak":
+				if not data.get("book") is Dictionary: continue
+				data.book.medals=Collection.new().medals
+			if candidate==legacy or candidate==legacy+".bak":
+				if typeof(data.get("clears"))!=TYPE_INT or data.clears<0: continue
+				var imported:=Collection.new()
+				imported.dust+=3*mini(100,data.clears)
+				data.book=imported.state()
+				data.night=false
+			if valid(data):
 				_import(data)
+				migrated=candidate not in [path,path+".bak"]
 				return true
 	return false
 
 func persist(path:=SAVE) -> bool:
+	if side_mode(): return false
 	var file := FileAccess.open(path+".tmp",FileAccess.WRITE)
 	if file==null:
 		return false
@@ -129,7 +215,7 @@ func can_manage() -> bool:
 	return offers.is_empty() and not completed
 
 func buy(role: int) -> bool:
-	if not can_manage() or role<0 or role>=levels.size() or levels[role]>=4:
+	if side_mode() or not can_manage() or role<0 or role>=levels.size() or levels[role]>=4:
 		return false
 	var cost: int = PRICE[levels[role]]
 	if coins<cost:
@@ -177,29 +263,48 @@ func ally(role: int) -> Dictionary:
 			2: spec.damage=roundi(spec.damage*1.12)
 			3: spec.period=roundi(spec.period*0.90)
 			4: spec.damage=roundi(spec.damage*1.08)
+	book.modify(role,spec)
+	if snow_stage>=0 and role in team:
+		Snow.apply_tile(snow_stage,cells[team.find(role)],spec)
 	return spec
 
 func encounter() -> Dictionary:
-	var wave: Dictionary = STAGES[stage]
+	var wave:=wave_data()
 	var specs := []
 	for role in team:
 		specs.append(ally(role))
 	var power: float = wave.power*(1.20 if hard else 1.0)
 	for role in wave.foes:
 		var data: Dictionary = R.CLASSES[role].duplicate()
-		data.hp = roundi(data.hp*power)
+		data.hp = roundi(data.hp*power*(1.25 if night else 1.0))
 		data.damage = roundi(data.damage*power)
 		specs.append(data)
-	return {"roles":team+wave.foes,"specs":specs,"enemies":wave.cells,"casts":2 if 7 in gifts else 1}
+	return {"roles":team+wave.foes,"specs":specs,"enemies":wave.cells,"casts":2 if 7 in gifts else 1,"night":night,"ice":book.stars()>=Snow.UNLOCK}
 
-func settle(win: bool) -> void:
-	if not can_manage():
+func settle_snow(battle) -> void:
+	if snow_stage<0 or battle.result==0 or not reward.is_empty(): return
+	var mask:=0
+	if battle.result==1:
+		mask=Snow.score(snow_stage,team,cells,battle.count(0),battle.tick,battle.casts==1)
+	reward=book.earn(snow_stage,mask)
+
+func settle(win: bool, fighters: Array=[]) -> void:
+	if snow_stage>=0 or not can_manage() or trial_finished:
 		return
 	attempts+=1
+	reward={}
+	if trial_wave>0:
+		trial_finished=true
+		if win and book.best<trial_wave:
+			book.best=trial_wave
+			book.dust+=1
+			reward={"dust":1}
+		return
 	if not win:
 		losses+=1
 		return
 	losses=0
+	reward=book.record(team,fighters,stage==STAGES.size()-1,hard,night)
 	if stage==STAGES.size()-1:
 		completed=true
 		clears+=1

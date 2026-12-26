@@ -78,6 +78,8 @@ func _process(_delta: float) -> void:
 
 func start(scene: Node) -> void:
 	host = scene
+	# Live pointer movements should not displace synthetic drags during capture.
+	host.set_process_input(false)
 	host.sounds.muted = true
 	if OS.get_cmdline_user_args().has("--fast")!=host.fast:
 		click(Vector2(1360,62))
@@ -93,6 +95,19 @@ func start(scene: Node) -> void:
 	motion(Vector2(5,600))
 	await get_tree().process_frame
 	if OS.get_cmdline_user_args().has("--tour"):
+		if OS.get_cmdline_user_args().has("--snow"):
+			await snow()
+			save_and_quit()
+			return
+		if OS.get_cmdline_user_args().has("--workshop"):
+			await trial()
+			if failures>0:
+				save_and_quit()
+				return
+			await workshop()
+			if failures>0:
+				save_and_quit()
+				return
 		await tour()
 		return
 	await snap("setup")
@@ -120,6 +135,7 @@ func start(scene: Node) -> void:
 	motion(center(Vector2i(2,4)))
 	for i in 6:
 		await get_tree().process_frame
+	check(host.preview_cell==Vector2i(2,4) and host.garden.marker.visible,"preview stays on destination")
 	await snap("drag")
 	mouse(center(Vector2i(2,4)),false)
 	click(Vector2(150,530))
@@ -171,6 +187,218 @@ func save_and_quit() -> void:
 	save_captures()
 	print("TOUR failures=",failures)
 	get_tree().quit(int(failures>0))
+
+func snow() -> void:
+	var hud=host.hud
+	var source=host.trip
+	var saved:Dictionary=source.snapshot()
+	await snap("winter-entry")
+	click(hud.ENTRY.get_center())
+	check(host.popup=="snow_map" and host.snow_pick==0,"open chapter")
+	await snap("snow-map")
+	click(hud.PINS[5])
+	click(hud.MAP_PLAY.get_center())
+	check(host.popup=="snow_map" and host.snow_pick==5 and source==host.trip,"locked stage")
+	click(hud.PINS[0])
+	for i in 6:
+		click(hud.MAP_PLAY.get_center())
+		check(host.popup=="" and host.trip.snow_stage==i and host.garden.snow.visible,"enter snow")
+		if failures>0: return
+		if i==2 or i==3:
+			click(hud.row(3 if i==2 else 2).get_center())
+			click(hud.SWAP.get_center())
+			click(hud.slot(1).get_center())
+			check(host.trip.team[1]==(3 if i==2 else 2),"snow swap")
+		# Temporarily park the team on three free squares to allow arbitrary swaps.
+		var target:Array=host.trip.wave_data().tiles.keys()
+		if target.size()==2: target.append(Vector2i(5,3))
+		var spare:=[]
+		for y in range(3,6):
+			for x in 6:
+				var p:=Vector2i(x,y)
+				if p not in target and p not in host.cells: spare.append(p)
+		if i==0:
+			for frame in 12: await get_tree().process_frame
+			await snap("snow-board")
+			# Play without runes first, then retry directly without reloading the map.
+			click(hud.MAIN.get_center())
+			click(hud.SPEED.get_center())
+			var retry_deadline:=Time.get_ticks_msec()+38000
+			while host.phase!=3 and Time.get_ticks_msec()<retry_deadline:
+				await get_tree().process_frame
+			check(host.phase==3 and source.book.stars()<3,"first try misses rune star")
+			print("SNOW first try stars=",source.book.stars())
+			click(hud.MAIN.get_center())
+			if host.popup=="snow_map": click(hud.MAP_CLOSE.get_center())
+			check(host.phase==0 and host.trip.snow_stage==0 and host.garden.snow.runes.visible,"direct retry")
+		for j in 3: drag(j,center(spare[j]))
+		for j in 3: drag(j,center(target[j]))
+		check(host.cells==target and host.trip.cells==target,"rune placement")
+		check(host.game.units[0].spec.rune>=0 and host.game.units[1].spec.rune>=0,"bonuses before battle")
+		check(host.game.ice==(i>=3),"unlock at 9 stars")
+		for frame in 13: await get_tree().process_frame
+		if i==5: await snap("snow-stag")
+		click(hud.MAIN.get_center())
+		check(host.phase==1 and host.trip.reward.is_empty() and not host.garden.snow.runes.visible,"start fresh snow battle")
+		click(hud.SPEED.get_center())
+		var deadline:=Time.get_ticks_msec()+38000
+		while host.phase!=3 and Time.get_ticks_msec()<deadline:
+			await get_tree().process_frame
+			if host.phase==1 and host.game.tick>=120 and host.game.casts==1 and host.game.order=="" and i!=3:
+				click((hud.ICE if i==4 else hud.THUNDER).get_center())
+				if i==4:
+					for frame in 6: await get_tree().process_frame
+					check(host.game.units[3].frozen>0 and host.game.casts==0,"ice consumed")
+					await snap("snow-ice")
+		if i==2 or i==5: await snap("snow-complete"+str(i))
+		check(host.phase==3 and host.game.result==1 and source.book.medals[i]==7,"three stars stage "+str(i+1))
+		print("SNOW level=",i+1," ticks=",host.game.tick," mask=",source.book.medals[i]," total=",source.book.stars()," dust=",source.book.dust)
+		if failures>0: return
+		click(hud.MAIN.get_center())
+		check(host.popup=="snow_map" and host.snow_pick==mini(5,i+1),"new stage available")
+	await snap("snow-full")
+	click(hud.MAP_CLOSE.get_center())
+	click(hud.MODE.get_center())
+	saved.book.medals=[7,7,7,7,7,7]
+	saved.book.dust+=18
+	check(source.snapshot()==saved and host.trip==source and not host.garden.snow.visible,"rejoin campaign")
+	check(host.game.ice and not host.garden.nocturnal,"new spell active in campaign")
+	click(hud.ENTRY.get_center())
+	click(hud.PINS[0])
+	click(hud.MAP_PLAY.get_center())
+	check(host.trip.snow_stage==0 and host.garden.snow.visible,"replay")
+
+func trial() -> void:
+	var hud=host.hud
+	var source=host.trip
+	var saved:Dictionary=source.snapshot()
+	click(hud.TRIAL.get_center())
+	check(host.popup=="trial_help" and host.trip.trial_wave==1,"enter trial")
+	await snap("trial-help")
+	click(hud.AGAIN.get_center())
+	click(hud.row(3).get_center())
+	check(hud.action(hud.BUY.get_center())=="","trial shop disabled")
+	click(hud.SWAP.get_center())
+	click(hud.slot(1).get_center())
+	check(host.trip.team[1]==3 and host.trip.levels==[2,2,2,2,2],"free trial swap")
+	drag(1,center(Vector2i(4,5)))
+	check(source.snapshot()==saved,"separate formation")
+	click(hud.row(2).get_center())
+	click(hud.SWAP.get_center())
+	click(hud.slot(1).get_center())
+	click(hud.RESET.get_center())
+	click(hud.JOURNAL.get_center())
+	check(host.popup=="trial_help","trial journal")
+	click(hud.CLOSE.get_center())
+	check(hud.action(hud.NIGHT.get_center())=="" and hud.action(hud.FORGE.get_center())=="","trial rules locked")
+	for frame in 12: await get_tree().process_frame
+	await snap("trial")
+	click(hud.MAIN.get_center())
+	click(hud.SPEED.get_center())
+	var deadline:=Time.get_ticks_msec()+38000
+	while host.phase!=3 and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
+		if host.game.tick>=120 and host.game.casts>0: host.command("thunder")
+	check(host.phase==3 and host.game.result==1 and source.book.best==1,"record wave 1")
+	await snap("trial-win")
+	if failures>0: return
+	click(hud.MAIN.get_center())
+	check(host.trip.trial_wave==2 and host.phase==0,"wave 2")
+	click(hud.MODE.get_center())
+	check(host.popup=="leave_trial","exit confirmation")
+	click(hud.HARD.get_center())
+	check(host.trip.trial_wave==2 and host.popup=="","cancel exit")
+	click(hud.MODE.get_center())
+	click(hud.NORMAL.get_center())
+	saved.book.dust+=1
+	saved.book.best=1
+	check(host.trip==source and source.snapshot()==saved and host.cells==source.cells,"return to original campaign")
+	print("TRIAL cleared=",source.book.best," dust=",source.book.dust," restored=",host.trip==source)
+	# Jump to an overwhelming night boss to exercise automatic defeat and return.
+	click(hud.TRIAL.get_center())
+	click(hud.AGAIN.get_center())
+	for i in 19: host.trip.next_wave()
+	host.arrange(host.cells)
+	check(host.garden.nocturnal and host.pawns[3].role==R.KING,"combined night boss")
+	for frame in 12: await get_tree().process_frame
+	await snap("trial-boss")
+	click(hud.MAIN.get_center())
+	click(hud.SPEED.get_center())
+	deadline=Time.get_ticks_msec()+38000
+	while host.phase!=3 and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
+	check(host.phase==3 and host.game.result==2,"defeat in trial")
+	click(hud.MAIN.get_center())
+	check(host.trip==source and source.snapshot()==saved and not host.garden.nocturnal,"defeat restores original campaign")
+	host.trip=host.Trek.new()
+	host.trip.token=0
+	host.enter_mode()
+
+func workshop() -> void:
+	var hud=host.hud
+	var book=host.trip.book
+	click(hud.FORGE.get_center())
+	check(host.popup=="workshop" and host.model.figure.role==0,"open 3D preview")
+	for frame in 15: await get_tree().process_frame
+	await snap("workshop")
+	click(hud.relic(5).get_center())
+	click(hud.EQUIP.get_center())
+	check(book.dust==6 and book.owned.is_empty(),"locked recipe")
+	click(hud.relic(1).get_center())
+	click(hud.EQUIP.get_center())
+	check(book.slots[0]==1 and book.dust==1,"craft and equip")
+	click(hud.profile(4).get_center())
+	click(hud.relic(1).get_center())
+	click(hud.EQUIP.get_center())
+	check(book.slots[4]==1 and book.slots[0]==-1 and book.dust==1,"transfer gear")
+	var p:Vector2=hud.MODEL.get_center()
+	mouse(p,true)
+	var turn:=InputEventMouseMotion.new()
+	turn.position=p+Vector2(44,0)
+	turn.relative=Vector2(44,0)
+	host._input(turn)
+	mouse(turn.position,false)
+	check(host.model.angle>0.30,"rotate hero")
+	for frame in 10: await get_tree().process_frame
+	await snap("profile")
+	click(hud.profile(1).get_center())
+	click(hud.relic(1).get_center())
+	click(hud.EQUIP.get_center())
+	click(hud.RETURN.get_center())
+	check(host.pawns[2].charm_id==1 and host.game.units[2].spec.period==50,"gear on board")
+	click(hud.NIGHT.get_center())
+	check(host.game.night and host.garden.nocturnal,"night ready")
+	var fast:bool=host.fast
+	for mode in [not fast,fast]:
+		click(hud.QUALITY.get_center())
+		check(host.fast==mode and host.garden.board_art.visible==mode,"change board renderer")
+		for frame in 4: await get_tree().process_frame
+		if not mode: await snap("night-quality")
+	for frame in 14: await get_tree().process_frame
+	await snap("night")
+	click(hud.MAIN.get_center())
+	var meteor:=false
+	while host.phase!=3 and host.game.tick<=3600:
+		await get_tree().process_frame
+		if not meteor and host.game.tick>=175:
+			meteor=true
+			check(host.game.impact_at==210,"forecast")
+			await snap("forecast")
+		if host.game.tick>=218 and host.game.casts>0:
+			host.command("thunder")
+	check(meteor,"night event")
+	if host.game.result==1:
+		check(book.dust==4 and book.xp[0]==2 and book.night_wins==1,"night bonus")
+	else:
+		check(book.dust==1 and book.xp[0]==0,"loss without reward")
+	print("NIGHT result=",host.game.result," stars=",book.dust)
+	await snap("night-end")
+	host.trip.restart(false)
+	host.enter_mode()
+	check(host.trip.book.slots[1]==1 and not host.game.night,"kept gear in new run")
+	host.trip=host.Trek.new()
+	host.trip.token=0
+	host.enter_mode()
 
 func tour() -> void:
 	var t=host.trip
@@ -234,16 +462,17 @@ func tour() -> void:
 		click(hud.SPEED.get_center())
 		check(host.speed==2 and not host.paused,"resume at double speed")
 		var deadline := Time.get_ticks_msec()+38000
-		var cast_count:=0
+		var initial_casts:int=host.game.casts
 		while host.phase!=3 and Time.get_ticks_msec()<deadline:
 			await get_tree().process_frame
-			if host.phase==1 and host.game.casts>0 and host.game.tick>=host.game.ready_at:
+			if host.phase==1 and host.game.casts>0 and host.game.order.is_empty() and host.game.tick>=host.game.ready_at:
 				click(hud.THUNDER.get_center())
-				cast_count+=1
+				check(host.game.order=="thunder","order queued")
 				if rounds==0 and capture:
 					for frame in 2: await get_tree().process_frame
 					await snap("lightning")
-		check(cast_count>0 and host.phase==3,"thunder and finish")
+		var cast_count:int=initial_casts-host.game.casts
+		check(cast_count>0 and cast_count<=initial_casts and host.phase==3,"thunder and finish")
 		rounds+=1
 		var win:bool=host.game.result==1
 		print("STAGE ",prev+1," win=",win," casts=",cast_count," ticks=",host.game.tick," levels=",t.levels)
@@ -259,6 +488,15 @@ func tour() -> void:
 	check(t.completed and t.clears==1 and host.popup=="victory","campaign finished")
 	if t.completed:
 		await snap("victory")
+		click(hud.WIN_SNOW.get_center())
+		check(host.popup=="snow_map","map via victory")
+		click(hud.MAP_CLOSE.get_center())
+		check(host.popup=="victory","cancel map after victory")
+		click(hud.WIN_SNOW.get_center())
+		click(hud.MAP_PLAY.get_center())
+		check(host.trip.snow_stage==0,"snow after victory")
+		click(hud.MODE.get_center())
+		check(host.trip==t and host.popup=="victory","victory preserved")
 		click(hud.AGAIN.get_center())
 		click(hud.HARD.get_center())
 		check(t.hard and t.clears==1 and not t.completed and t.stage==0,"new challenge")

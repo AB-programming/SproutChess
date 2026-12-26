@@ -137,6 +137,8 @@ func _top() -> void:
 	var mode := "林间演练场   ·   3 对 3"
 	if host.on_trip:
 		mode = ("荆棘" if host.trip.hard else "萤火")+"远征    ·    第 %d 关"%(host.trip.stage+1)
+		if host.trip.trial_wave>0: mode="无尽试炼    ·    第 %d 波"%host.trip.trial_wave
+		if host.trip.snow_stage>=0: mode="雪铃山径    ·    第 %d 关"%(host.trip.snow_stage+1)
 	_txt(mode,Vector2(197,92),17,Color("ffea9e"),true,5)
 	var blue: int = host.game.count(0)
 	var red: int = host.game.count(1)
@@ -235,7 +237,9 @@ func _pawn_bars() -> void:
 				if gap.y>0.2 and gap.y<1.77 and absf(gap.x)<0.65:
 					above = true
 		if above:
-			p.y -= (148 if u.role==1 else 127) * (1.0 if host.phase==0 else 0.84)
+			var clearance:=155 if u.role in [R.RANGER,R.HARE] else 127
+			if u.role==R.STAG: clearance=201
+			p.y -= clearance * (1.0 if host.phase==0 else 0.84)
 		else:
 			p.y += (41 if u.pos().y<3 else 46) * (1.0 if host.phase==0 else 0.85)
 		var c := TEAL if u.side==0 else RED
@@ -261,6 +265,7 @@ func _effects() -> void:
 		match host.game.units[b.from].role:
 			R.BLOOM: c=Color("38d68c")
 			R.EMBER: c=Color("ff691e")
+			R.HARE: c=Color("61deff")
 		for j in range(7,-1,-1):
 			var q: Vector2 = b.pos.lerp(b.start,j*0.043)
 			var point: Vector2 = host.garden.camera.unproject_position(Garden.spot(q,0.61+0.35*sin(fraction*(1-j*0.043)*PI)))
@@ -327,7 +332,11 @@ func _bottom() -> void:
 	p = rect.get_center()
 	if host.phase==3:
 		var label := "调整阵容"
-		if host.on_trip and host.game.result==1:
+		if host.trip.snow_stage>=0:
+			label="雪境地图" if host.game.result==1 else "重新布阵"
+		elif host.trip.trial_wave>0:
+			label = "下一波" if host.game.result==1 else "返回远征"
+		elif host.on_trip and host.game.result==1:
 			label = "远征结算" if host.trip.completed else "选择祝福"
 		_txt(label,p,32,ink)
 	else:
@@ -359,7 +368,17 @@ func _outcome() -> void:
 		_star(p+Vector2(d*138,-34),10,c)
 	var stats: Dictionary = host.stats()
 	var line := "%s先受击    ·    射手出手 %d 次"%[stats.first,stats.shots]
-	if host.on_trip:
+	if host.trip.snow_stage>=0:
+		line="换人或调整符文站位再试一次"
+		if result==1:
+			var added:int=host.trip.reward.dust
+			line="新星 +%d   ·   星砂 +%d"%[added,added] if added>0 else "本次未获得新星"
+	elif host.trip.trial_wave>0:
+		var cleared:int=host.trip.trial_wave if result==1 else host.trip.trial_wave-1
+		line="已通过 %d 波  ·  最高 %d 波"%[cleared,host.trip.book.best]
+		if not host.trip.reward.is_empty():
+			line="新纪录  ·  通过第 %d 波  ·  星砂 +1"%cleared
+	elif host.on_trip:
 		if result==1:
 			line = "赤冠菇王已被击败！" if host.trip.completed else "获得 5 金币  ·  可选一项祝福"
 		else:
