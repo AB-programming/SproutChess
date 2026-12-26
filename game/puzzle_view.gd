@@ -1,6 +1,6 @@
 extends "res://squad_view.gd"
 const Puzzle=preload("res://puzzles.gd")
-const RIDDLES:=Rect2(309,126,132,49)
+const RIDDLES:=Rect2(244,126,90,49)
 const CLOSE_BOOK:=Rect2(1302,78,145,50)
 const LIST_BOOK:=Rect2(34,130,262,54)
 const DEMO:=Rect2(1025,29,222,64)
@@ -79,8 +79,7 @@ func _presets() -> void:
 	var hot:=RIDDLES.has_point(host.pointer)
 	_panel(Rect2(RIDDLES.position+Vector2(0,4),RIDDLES.size),DEEP,16)
 	_panel(RIDDLES,Color("267965") if hot else Color("145849"),16,GOLD if hot else LIME,2)
-	_leaf(Vector2(335,151),0.66,GOLD)
-	_txt("棋谜  F7",Vector2(387,150),19,PAPER)
+	_txt("棋谜 F7",RIDDLES.get_center(),19,PAPER)
 
 func _puzzle_card(i:int) -> void:
 	var p=host.puzzle

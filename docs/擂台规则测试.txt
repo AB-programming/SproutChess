@@ -1,0 +1,27 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+ARENA rival=0 round=1 wins=46/54 losses=6 draws=2 badge_order_options=3
+ARENA rival=0 round=2 wins=31/54 losses=23 draws=0 badge_order_options=3
+ARENA rival=0 round=3 wins=16/54 losses=33 draws=5 badge_order_options=3
+SWEEPS rival=0 orders=6
+ARENA rival=1 round=1 wins=28/54 losses=24 draws=2 badge_order_options=3
+ARENA rival=1 round=2 wins=13/54 losses=41 draws=0 badge_order_options=3
+ARENA rival=1 round=3 wins=17/54 losses=36 draws=1 badge_order_options=3
+SWEEPS rival=1 orders=6
+ARENA rival=2 round=1 wins=36/54 losses=16 draws=2 badge_order_options=3
+ARENA rival=2 round=2 wins=15/54 losses=39 draws=0 badge_order_options=3
+ARENA rival=2 round=3 wins=20/54 losses=32 draws=2 badge_order_options=3
+SWEEPS rival=2 orders=6
+ARENA matchups=486 rivals=3 failures=0
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+DEVICE  mobile 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz window=(64, 64) screen=(0, 0) msaa=0 3d scale=1.0
+DRAWS 0.0 primitives=0.0
+ARENA local=false round=1 badges=[0, 1] ticks=360 winner=1 scores=[1, 0]
+ARENA local=false round=2 badges=[2, 2] ticks=394 winner=1 scores=[2, 0]
+ARENA local=false round=3 badges=[1, 0] ticks=468 winner=1 scores=[3, 0]
+ARENA local=true round=1 badges=[0, 0] ticks=475 winner=3 scores=[0, 0]
+ARENA local=true round=2 badges=[1, 2] ticks=390 winner=1 scores=[1, 0]
+ARENA local=true round=3 badges=[2, 1] ticks=286 winner=1 scores=[2, 0]
+ARENA stored=[1, 0, 0] sweeps=[true, false, false] restored=true
+TOUR failures=0

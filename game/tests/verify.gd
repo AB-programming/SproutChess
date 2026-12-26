@@ -95,6 +95,10 @@ func start(scene: Node) -> void:
 	motion(Vector2(5,600))
 	await get_tree().process_frame
 	if OS.get_cmdline_user_args().has("--tour"):
+		if OS.get_cmdline_user_args().has("--arena"):
+			await arena_tour()
+			save_and_quit()
+			return
 		if OS.get_cmdline_user_args().has("--wardrobe"):
 			await wardrobe_tour()
 			save_and_quit()
@@ -228,6 +232,149 @@ func scrub(tick:int) -> void:
 	motion(dest)
 	mouse(dest,false)
 	motion(Vector2(8,420))
+
+func arena_photo(tag:String) -> void:
+	if not capture: return
+	motion(Vector2(5,600))
+	for i in 5: await get_tree().process_frame
+	await snap("arena-"+tag)
+
+func arena_fight(index:int,local:bool) -> void:
+	var a=host.arena
+	var hud=host.hud
+	var b=host.game
+	check(host.phase==1 and host.popup=="" and b.casts==0 and b.pet.kind<0 and not b.night,"independent combat")
+	check(host.garden.scene_id==a.scene() and b.units[3].cell==a.opposite(a.plans[1].cells[0]),"scene and opposing lanes")
+	if failures: return
+	keypress(KEY_F9)
+	keypress(KEY_F5)
+	keypress(KEY_F7)
+	keypress(KEY_E)
+	keypress(KEY_SPACE)
+	check(host.paused and host.popup=="" and b.orders.is_empty(),"pause, no menu or spells")
+	keypress(KEY_SPACE)
+	click(hud.SPEED.get_center())
+	check(host.speed==2,"speed up")
+	var deadline:=Time.get_ticks_msec()+27000
+	category="local match" if local else "challenger"
+	var shot:=false
+	while host.phase!=3 and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
+		if capture and not shot and b.tick>=118 and index==0:
+			shot=true
+			await snap("arena-local-battle" if local else "arena-battle")
+	category=""
+	check(host.phase==3 and a.results.size()==index+1 and b.orders.is_empty(),"one settlement")
+	if local and index==0: check(b.result==3 and a.scores==[0,0],"same starting teams draw")
+	if not local: check(b.result==1,"winning challenge")
+	print("ARENA local=",local," round=",index+1," badges=",a.results.back().badges," ticks=",b.tick," winner=",b.result," scores=",a.scores)
+	if failures: return
+	if index==0:
+		var results:Array=a.results.duplicate(true)
+		click(hud.REVIEW.get_center())
+		check(host.review!=null and host.review.original.ticks==b.tick,"actual replay")
+		if failures: return
+		scrub(132)
+		keypress(KEY_Q)
+		check(not host.review.preview and not host.can_bring_plan(),"no arena spells in replay")
+		if not local: await arena_photo("replay")
+		scrub(b.tick)
+		keypress(KEY_ESCAPE)
+		check(host.game==b and host.phase==3 and a.results==results,"review does not resettle")
+	if index==2: await arena_photo("local-final" if local else "final")
+
+func arena_tour() -> void:
+	var hud=host.hud
+	var a=host.arena
+	var t=host.trip
+	await arena_photo("entry")
+	t.pair(1,1)
+	t.night=true
+	host.enter_mode()
+	host.planned={120:"thunder"}
+	var saved:Dictionary=t.snapshot()
+	click(hud.ARENA.get_center())
+	check(host.popup=="arena_lobby" and not a.active(),"button entry")
+	keypress(KEY_SPACE)
+	keypress(KEY_F6)
+	check(host.popup=="arena_lobby" and host.phase==0,"lobby modal")
+	keypress(KEY_ESCAPE)
+	check(host.popup=="" and t.snapshot()==saved and host.planned.size()==1,"cancel lobby")
+	keypress(KEY_F9)
+	await arena_photo("lobby")
+	if failures: return
+	click(hud.rival_card(0).get_center())
+	check(host.popup=="arena_board" and a.opponent==0 and not host.on_trip and host.planned.is_empty(),"park campaign")
+	if failures: return
+	await arena_photo("draft")
+	click(hud.arena_tile(Vector2i(4,3)).get_center())
+	click(hud.arena_tile(Vector2i(4,4)).get_center())
+	click(hud.arena_hero(3).get_center())
+	click(hud.arena_badge(2).get_center())
+	check(a.plans[0].cells[1]==Vector2i(4,4) and a.plans[0].team==[0,3,1] and a.plans[0].bearer==1,"edit, move, equip")
+	keypress(KEY_ESCAPE)
+	check(host.popup=="arena_exit","ask before abandoning")
+	click(hud.RESUME.get_center())
+	check(host.popup=="arena_board" and a.plans[0].badge==2,"resume draft intact")
+	click(hud.arena_hero(2).get_center())
+	click(hud.arena_preset(0).get_center())
+	for index in 3:
+		var badge:int=[0,2,1][index]
+		var plan:Dictionary=a.plans[0]
+		check(a.round_index==index and host.popup=="arena_board","next draft")
+		if failures: return
+		if index>0:
+			check(hud.action(hud.arena_badge(0).get_center())=="","badge disabled after use")
+		click(hud.arena_tile(plan.cells[index]).get_center())
+		click(hud.arena_badge(badge).get_center())
+		check(plan.badge==badge and plan.bearer==index,"correct badge")
+		if index==2: await arena_photo("last-draft")
+		click(hud.SIGN.get_center())
+		await arena_fight(index,false)
+		if failures: return
+		click(hud.MAIN.get_center())
+	check(host.popup=="arena_lobby" and a.wins==[1,0,0] and a.sweeps[0] and host.on_trip,"3-0 and return to lobby")
+	await arena_photo("record")
+	click(hud.rival_card(a.LOCAL).get_center())
+	for index in 3:
+		for side in 2:
+			check(host.popup=="arena_wait" and a.turn==side,"private handoff")
+			keypress(KEY_SPACE)
+			keypress(KEY_F4)
+			check(host.popup=="arena_wait" and not host.clean,"cover needs a click")
+			if failures: return
+			if index==0 and side==1: await arena_photo("handoff")
+			click(hud.PASS.get_center())
+			check(host.popup=="arena_board" and a.turn==side,"start private draft")
+			var other:Dictionary=a.plans[1-side].duplicate(true)
+			if side==1 and index==1: click(hud.arena_hero(4).get_center())
+			if side==0 and index==2: click(hud.arena_preset(1).get_center())
+			var badge:int=index if side==0 else [0,2,1][index]
+			click(hud.arena_badge(badge).get_center())
+			check(a.plans[side].badge==badge and a.plans[1-side]==other,"private changes")
+			if index==1 and side==1: await arena_photo("hidden")
+			click(hud.SIGN.get_center())
+		check(host.popup=="arena_ready","both locked")
+		click(hud.PASS.get_center())
+		await arena_fight(index,true)
+		if failures: return
+		if index<2: keypress(KEY_SPACE)
+	check(a.complete() and a.wins==[1,0,0],"local match isolated")
+	click(hud.REMATCH.get_center())
+	check(host.popup=="arena_wait" and a.scores==[0,0] and a.results.is_empty(),"rematch reset")
+	keypress(KEY_ESCAPE)
+	click(hud.RETIRE.get_center())
+	check(host.on_trip and host.popup=="" and host.trip==t and host.trip.snapshot()==saved and host.planned=={120:"thunder"},"restore trip and scheduled spells")
+	check(host.cells==t.cells and host.game.pet.kind==1 and host.garden.nocturnal and not a.active(),"restore scene, pet and formation")
+	for opponent in [1,2]:
+		keypress(KEY_F9)
+		click(hud.rival_card(opponent).get_center())
+		check(a.opponent==opponent and host.popup=="arena_board","choose rival")
+		keypress(KEY_ESCAPE)
+		click(hud.RETIRE.get_center())
+		check(not a.active() and host.on_trip and host.planned=={120:"thunder"},"abandon from first round")
+	print("ARENA stored=",a.wins," sweeps=",a.sweeps," restored=",t.snapshot()==saved)
+	if not capture and DisplayServer.get_name()!="headless": report_frames()
 
 func wardrobe_photo(tag:String) -> void:
 	motion(Vector2(5,600))

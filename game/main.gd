@@ -3,7 +3,10 @@ const R = preload("res://rules.gd")
 const Battle = preload("res://battle.gd")
 const Garden = preload("res://garden.gd")
 const Piece = preload("res://piece.gd")
-const HUD = preload("res://wardrobe_view.gd")
+const HUD = preload("res://arena_view.gd")
+const Arena=preload("res://arena.gd")
+var arena:=Arena.new()
+var arena_previous:=""
 const Wardrobe=preload("res://wardrobe.gd")
 var wardrobe:=Wardrobe.new()
 var new_outfits:=[]
@@ -91,6 +94,7 @@ func _ready() -> void:
 		appearance.restore()
 		squads.restore()
 		puzzle.restore()
+		arena.restore()
 		wardrobe.restore(outfit_progress())
 	elif args.has("--tour"):
 		trip.token=0
@@ -156,7 +160,11 @@ func enter_mode() -> void:
 			popup="gifts"
 
 func _display_board(look:Style) -> void:
-	if puzzle.active():
+	if arena.active():
+		var theme=look.copy()
+		if theme.landscape==Style.AUTO: theme.landscape=arena.scene()
+		garden.display(theme,false,-1)
+	elif puzzle.active():
 		var theme=look.copy()
 		if theme.landscape==Style.AUTO: theme.landscape=puzzle.stage().scene
 		garden.display(theme,puzzle.stage().night,-1)
@@ -168,6 +176,7 @@ func rebuild() -> void:
 	if trip.snow_stage>=0: trip.cells=cells.duplicate()
 	round_setup=trip.encounter() if on_trip else {}
 	if puzzle.active(): round_setup=puzzle.encounter()
+	if arena.active(): round_setup=arena.encounter()
 	game.reset(cells,round_setup)
 	spirit.visible=game.pet.kind>=0
 	if spirit.visible:
@@ -317,7 +326,10 @@ func _physics_process(_delta: float) -> void:
 				phase = Phase.FINISH
 				finish_time = elapsed
 				var prior:=outfit_progress()
-				if puzzle.active():
+				if arena.active():
+					var earned:=arena.finish(game.result,game.tick)
+					if (earned or arena.save_error) and not sandbox_test: arena.save()
+				elif puzzle.active():
 					if puzzle.finish(cells,game) or puzzle.save_error:
 						puzzle.save_error=not sandbox_test and not puzzle.persist()
 				elif on_trip:
@@ -894,7 +906,92 @@ func _wardrobe_action(key:String) -> void:
 	_show_outfit()
 	sounds.play("pick")
 
+func _leave_arena(lobby:=false) -> void:
+	if arena.active():
+		arena.opponent=-1
+		on_trip=true
+		planned=expedition_orders
+		expedition_orders={}
+		arrange(trip.cells)
+	popup="arena_lobby" if lobby else ""
+	if not lobby: toast("已返回原远征")
+	sounds.play("back")
+
+func _arena_action(key:String) -> void:
+	if held>=0 or review or clean or taking_photo: return
+	if key=="open":
+		if phase!=Phase.SETUP or not on_trip or popup!="" or trip.side_mode() or not trip.can_manage(): return
+		popup="arena_lobby"
+		over=-1
+	elif key=="back":
+		if popup=="arena_lobby":
+			popup=""
+		elif popup=="arena_exit":
+			popup=arena_previous
+		elif arena.active() and (popup!="" or phase==Phase.RESULT):
+			if arena.complete():
+				_leave_arena()
+				return
+			arena_previous=popup
+			popup="arena_exit"
+		else: return
+	elif popup=="arena_exit" and key=="quit":
+		_leave_arena()
+		return
+	elif popup=="arena_lobby" and key.begins_with("start_"):
+		var rival:=key.get_slice("_",1).to_int()
+		if rival<0 or rival>Arena.LOCAL: return
+		expedition_orders=planned.duplicate()
+		planned.clear()
+		on_trip=false
+		arena.begin(rival)
+		popup="arena_wait" if arena.local() else "arena_board"
+	elif popup=="arena_wait" and key=="ready":
+		popup="arena_board"
+	elif popup=="arena_board" and key!="lock":
+		var index:=key.get_slice("_",1).to_int()
+		match key.get_slice("_",0):
+			"cell": arena.edit_cell(Vector2i(index%6,index/6))
+			"hero": arena.recruit(index)
+			"preset": arena.apply_preset(index)
+			"badge": arena.equip(index)
+			_: return
+	elif (popup=="arena_board" and key=="lock") or (popup=="arena_ready" and key=="fight"):
+		if arena.local() and popup=="arena_board":
+			if arena.turn==0:
+				arena.turn=1
+				arena.selected=0
+				popup="arena_wait"
+			else:
+				popup="arena_ready"
+		else:
+			popup=""
+			arrange(arena.plans[0].cells)
+			start_round()
+			return
+	elif arena.active() and phase==Phase.RESULT and popup=="":
+		if key=="next":
+			if arena.complete():
+				_leave_arena(true)
+				return
+			if not arena.next_round(): return
+			popup="arena_wait" if arena.local() else "arena_board"
+		elif key=="again" and arena.complete():
+			arena.begin(arena.opponent)
+			popup="arena_wait" if arena.local() else "arena_board"
+		else: return
+	else: return
+	sounds.play("pick")
+	hud.queue_redraw()
+
 func command(key: String) -> void:
+	if key.begins_with("arena_"):
+		_arena_action(key.trim_prefix("arena_"))
+		return
+	if popup.begins_with("arena_") and key not in ["quality","screen","sound"]: return
+	if arena.active() and key=="main" and not review:
+		_arena_action("next")
+		return
 	if key.begins_with("wear_"):
 		_wardrobe_action(key.trim_prefix("wear_"))
 		return
@@ -1035,6 +1132,10 @@ func _input(e: InputEvent) -> void:
 			command("clean")
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
+		if not review and (e.keycode==KEY_F9 or (e.keycode==KEY_ESCAPE and (popup.begins_with("arena_") or (arena.active() and phase==Phase.RESULT)))):
+			pressed=""
+			command("arena_back" if arena.active() or popup=="arena_lobby" else "arena_open")
+			return
 		if e.keycode==KEY_F5 or (e.keycode==KEY_ESCAPE and popup=="wardrobe"):
 			pressed=""
 			command("wear_close" if popup=="wardrobe" else "wear_open")

@@ -1,0 +1,57 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+Vulkan 1.4.303 - Forward Mobile - Using Device #0: NVIDIA - NVIDIA GeForce MX350
+
+DEVICE NVIDIA GeForce MX350 mobile 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz window=(1600, 900) screen=(1920, 1080) msaa=0 3d scale=1.0
+DRAWS 531.0 primitives=117834.0
+ARENA local=false round=1 badges=[0, 1] ticks=360 winner=1 scores=[1, 0]
+ARENA local=false round=2 badges=[2, 2] ticks=394 winner=1 scores=[2, 0]
+ARENA local=false round=3 badges=[1, 0] ticks=468 winner=1 scores=[3, 0]
+ARENA local=true round=1 badges=[0, 0] ticks=475 winner=3 scores=[0, 0]
+ARENA local=true round=2 badges=[1, 2] ticks=390 winner=1 scores=[1, 0]
+ARENA local=true round=3 badges=[2, 1] ticks=286 winner=1 scores=[2, 0]
+ARENA stored=[1, 0, 0] sweeps=[true, false, false] restored=true
+CAPTURE arena-entry (1600, 900)
+CAPTURE arena-lobby (1600, 900)
+CAPTURE arena-draft (1600, 900)
+CAPTURE arena-battle (1600, 900)
+CAPTURE arena-replay (1600, 900)
+CAPTURE arena-last-draft (1600, 900)
+CAPTURE arena-final (1600, 900)
+CAPTURE arena-record (1600, 900)
+CAPTURE arena-handoff (1600, 900)
+CAPTURE arena-local-battle (1600, 900)
+CAPTURE arena-hidden (1600, 900)
+CAPTURE arena-local-final (1600, 900)
+TOUR failures=0
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+Vulkan 1.4.303 - Forward Mobile - Using Device #0: NVIDIA - NVIDIA GeForce MX350
+
+DEVICE NVIDIA GeForce MX350 mobile 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz window=(1920, 1080) screen=(1920, 1080) msaa=0 3d scale=1.0
+DRAWS 531.0 primitives=117834.0
+ARENA local=false round=1 badges=[0, 1] ticks=360 winner=1 scores=[1, 0]
+ARENA local=false round=2 badges=[2, 2] ticks=394 winner=1 scores=[2, 0]
+ARENA local=false round=3 badges=[1, 0] ticks=468 winner=1 scores=[3, 0]
+ARENA local=true round=1 badges=[0, 0] ticks=475 winner=3 scores=[0, 0]
+ARENA local=true round=2 badges=[1, 2] ticks=390 winner=1 scores=[1, 0]
+ARENA local=true round=3 badges=[2, 1] ticks=286 winner=1 scores=[2, 0]
+ARENA stored=[1, 0, 0] sweeps=[true, false, false] restored=true
+FRAMES all count=1505 avg_fps=58.92 p95_ms=17.50 p99_ms=20.07 max_ms=157.41
+FRAMES challenger count=163 avg_fps=56.50 p95_ms=17.26 p99_ms=98.70 max_ms=132.66
+FRAMES first impact count=46 avg_fps=57.07 p95_ms=20.86 p99_ms=91.52 max_ms=91.52
+FRAMES group hits count=1126 avg_fps=60.19 p95_ms=17.44 p99_ms=19.15 max_ms=54.95
+FRAMES local match count=170 avg_fps=54.07 p95_ms=18.55 p99_ms=118.20 max_ms=157.41
+TOUR failures=0
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+Vulkan 1.4.303 - Forward Mobile - Using Device #0: NVIDIA - NVIDIA GeForce MX350
+
+DEVICE NVIDIA GeForce MX350 mobile 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz window=(1920, 1080) screen=(1920, 1080) msaa=0 3d scale=1.0
+DRAWS 332.0 primitives=97123.0
+ROUND 1 { "first": "射手", "shots": 3, "damage": 84, "result": 2 } ticks=475
+ROUND 2 { "first": "近卫", "shots": 9, "damage": 226, "result": 1 } ticks=540
+ROUND 3 { "first": "近卫", "shots": 9, "damage": 226, "result": 1 } ticks=540
+FRAMES all count=1784 avg_fps=59.72 p95_ms=17.37 p99_ms=19.61 max_ms=54.34
+FRAMES combat count=788 avg_fps=60.01 p95_ms=17.20 p99_ms=18.70 max_ms=51.36
+FRAMES first impact count=48 avg_fps=59.53 p95_ms=18.40 p99_ms=18.75 max_ms=18.75
+FRAMES group hits count=888 avg_fps=59.56 p95_ms=17.68 p99_ms=19.90 max_ms=54.34
+FRAMES return to setup count=60 avg_fps=58.43 p95_ms=24.38 p99_ms=29.99 max_ms=29.99
+VERIFY failures=0

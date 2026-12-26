@@ -4,8 +4,8 @@ const BROWNS := Color("693c23")
 const LIME := Color("a5ed7b")
 const LILAC := Color("c8b6ff")
 const COLORS := [Color("348fe9"),Color("945fee"),Color("537296"),Color("48bd7e"),Color("fc7745"),Color("d44352"),Color("75c7e8"),Color("496bb3")]
-const MODE := Rect2(26,126,131,49)
-const TRIAL := Rect2(164,126,134,49)
+const MODE := Rect2(26,126,98,49)
+const TRIAL := Rect2(131,126,106,49)
 const RESET := Rect2(54,642,216,49)
 const BONDS := Rect2(34,730,256,52)
 const JOURNAL := Rect2(1323,551,226,51)
@@ -247,7 +247,9 @@ func _battle_report() -> void:
 	for side in 2:
 		var x:=34 if side==0 else 1304
 		_frame(Rect2(x,295,262,304))
-		_txt("我方战报" if side==0 else "敌方战报",Vector2(x+131,332),24,TEAL if side==0 else RED)
+		var team_label:="我方战报" if side==0 else "敌方战报"
+		if host.arena.active(): team_label="蓝方战报" if side==0 else "红方战报"
+		_txt(team_label,Vector2(x+131,332),24,TEAL if side==0 else RED)
 		_txt("伙伴",Vector2(x+60,374),16,SAGE)
 		_txt("伤害",Vector2(x+155,374),16,SAGE)
 		_txt("治疗",Vector2(x+217,374),16,SAGE)

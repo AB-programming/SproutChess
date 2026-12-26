@@ -101,6 +101,11 @@ func _bottom() -> void:
 	_txt("时光沙漏",Vector2(502,826),22,PAPER)
 	_txt("回放与战术试演" if host.on_trip else "查看本局回放",Vector2(502,851),16,LILAC)
 
+func _mark_color(kind:String) -> Color:
+	if host.arena.active() and kind in ["ally","enemy"]:
+		return TEAL if kind=="ally" else RED
+	return MARK_COLORS[kind]
+
 func _moments() -> void:
 	var marks:Array=host.review.track.marks
 	var start:=_start_index()
@@ -112,7 +117,7 @@ func _moments() -> void:
 		var mark:Dictionary=marks[start+i]
 		var row:=moment(i)
 		var current:bool=start+i==selected
-		var color:Color=MARK_COLORS[mark.kind]
+		var color:=_mark_color(mark.kind)
 		var y:=row.get_center().y
 		_panel(row,Color("285569") if current or row.has_point(host.pointer) else DEEP,12,color if current else Color.TRANSPARENT,2)
 		draw_circle(Vector2(58,y),5,color)
@@ -209,7 +214,7 @@ func _timeline() -> void:
 		draw_line(Vector2(x,y-8),Vector2(x,y+8),Color("e2fcff77"),2,true)
 	for mark in t.marks:
 		var x:float=60+mark.tick/float(t.ticks)*1480
-		var col:Color=MARK_COLORS[mark.kind]
+		var col:=_mark_color(mark.kind)
 		draw_circle(Vector2(x,y),9,DEEP)
 		if mark.kind=="spell": _star(Vector2(x,y),12,GOLD,5)
 		else: draw_circle(Vector2(x,y),6,col)
@@ -227,7 +232,9 @@ func _timeline() -> void:
 	_button(NEXT,"下一事件",false,true,19)
 	_txt("%.2f  /  %.2f 秒"%[host.game.tick/60.0,t.ticks/60.0],Vector2(738,824),23,PAPER)
 	_txt("拖动回看   ·   ←  →  移动半秒",Vector2(738,854),16,SAGE,false)
-	if host.puzzle.active():
+	if host.arena.active():
+		_txt("擂台回放   ·   保留本局比分",Vector2(1090,836),18,SAGE)
+	elif host.puzzle.active():
 		_txt("题面演示   ·   不记录走法" if host.puzzle_demo else "棋谜仅回看   ·   保留本局战果",Vector2(1090,836),18,SAGE)
 	else:
 		_button(ORIGINAL,"恢复原局",false,r.preview,19)
@@ -252,6 +259,7 @@ func _draw() -> void:
 	var color:Color=LILAC if r.preview else TEAL
 	var state:="播放中" if r.playing else "已暂停"
 	if host.game.result!=0: state=TAGS[host.game.result]
+	if host.arena.active() and host.game.result!=0: state=["","蓝方胜","红方胜","平局"][host.game.result]
 	if host.can_bring_plan():
 		_panel(BRING,Color("ffc352") if not BRING.has_point(host.pointer) else GOLD,19,PAPER,2)
 		_txt("带入重试",Vector2(1133,46),23,BROWNS)

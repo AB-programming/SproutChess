@@ -86,6 +86,7 @@ func _simulate(orders:Dictionary) -> Dictionary:
 					if e.dead:
 						kind="ally" if u.side==0 else "enemy"
 						label=("我方" if u.side==0 else "敌方")+u.spec.name+"倒下"
+						if setup.get("arena",false): label=("蓝方" if u.side==0 else "红方")+u.spec.name+"倒下"
 					elif not first:
 						label="首次命中"
 						kind="first"

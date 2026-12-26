@@ -135,6 +135,7 @@ func _top() -> void:
 	_star(p+Vector2(0,8),12,GOLD,5)
 	_txt("芽芽棋境",Vector2(202,54),40,PAPER,true,9)
 	var mode := "林间演练场   ·   3 对 3"
+	if host.arena.active(): mode="双星擂台   ·   第 %d 局"%(host.arena.round_index+1)
 	if host.puzzle.active(): mode="一步棋谜   ·   第 %d 题"%(host.puzzle.index+1)+("   ·   夜巡" if host.game.night else "")
 	if host.on_trip:
 		mode = ("荆棘" if host.trip.hard else "萤火")+"远征    ·    第 %d 关"%(host.trip.stage+1)
@@ -147,11 +148,11 @@ func _top() -> void:
 	draw_set_transform(Vector2(80,-8),0,Vector2(0.9,0.9))
 	_frame(Rect2(630,23,340,66),32)
 	_shield(Vector2(665,56),TEAL,1.08)
-	_txt("我方",Vector2(713,56),19,TEAL)
+	_txt("存活" if host.arena.active() else "我方",Vector2(713,56),19,TEAL)
 	_txt(str(blue),Vector2(757,55),30)
 	_swords(Vector2(800,56),GOLD,0.91)
 	_txt(str(red),Vector2(843,55),30)
-	_txt("对手",Vector2(887,56),19,RED)
+	_txt("存活" if host.arena.active() else "对手",Vector2(887,56),19,RED)
 	_diamond(Vector2(935,56),RED)
 	draw_set_transform(Vector2.ZERO)
 	for r in [SOUND,SCREEN,QUALITY]:
