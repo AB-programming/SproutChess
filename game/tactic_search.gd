@@ -32,20 +32,24 @@ func _init(setup:Dictionary, original:Dictionary) -> void:
 func done() -> bool:
 	return index>=plans.size()
 
+static func score(battle:Battle) -> Array:
+	var hp:=[0,0]
+	for u in battle.units: hp[u.side]+=u.hp
+	var win:bool=battle.result==Battle.Outcome.WIN
+	var points:=[2 if win else int(battle.result==Battle.Outcome.DRAW)]
+	if win: points.append_array([battle.count(0),hp[0],-battle.tick])
+	else: points.append_array([-battle.count(1),-hp[1],hp[0],battle.tick])
+	points.append(-battle.orders.size())
+	return points
+
 func _score() -> void:
 	# Skip candidates whose battle ended before their final command.
 	if board.orders.size()!=plans[index].size(): return
 	tested+=1
-	var hp:=[0,0]
-	for u in board.units: hp[u.side]+=u.hp
-	var win:bool=board.result==Battle.Outcome.WIN
-	var points:=[2 if win else int(board.result==Battle.Outcome.DRAW)]
-	if win: points.append_array([board.count(0),hp[0],-board.tick])
-	else: points.append_array([-board.count(1),-hp[1],hp[0],board.tick])
-	points.append(-board.orders.size())
+	var points:=score(board)
 	if not rank.is_empty() and points<=rank: return
 	rank=points
-	victory=win
+	victory=board.result==Battle.Outcome.WIN
 	best=board.orders.duplicate()
 
 func work(cells:Array,setup:Dictionary) -> void:

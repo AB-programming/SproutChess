@@ -1,14 +1,25 @@
-# 芽芽棋境 v0.7 · 棋盘外观
+# 芽芽棋境 v0.8 · 阵容手册
 
-[开发进度与历版完成清单](docs/开发进度.md) · [试玩说明](docs/试玩说明.txt) · [最新验收记录](docs/外观验收.md)
+[开发进度与历版完成清单](docs/开发进度.md) · [试玩说明](docs/试玩说明.txt) · [最新验收记录](docs/阵容验收.md)
 
 Windows 离线 3D 养成自走棋原型。默认进入六关远征，也可从棋盘进入雪铃山径、无尽试炼或林间演练场。每次远征重新分配金币、培养等级、选择祝福。灵兽亲密度、星砂、熟练度、装备、伙伴战绩、试炼纪录和雪星会跨远征保留。没有账号、付费或联网功能。
 
 ## 试玩
 
-双击 `dist/SproutChess/SproutChess.exe`。也可以完整解压 `dist/SproutChess-v0.7-Win64.zip` 后双击其中的程序。保留同目录的 `.pck`。详见 [中文说明](docs/试玩说明.txt) 和 [本版验收记录](docs/外观验收.md)。
+双击 `dist/SproutChess/SproutChess.exe`。也可以完整解压 `dist/SproutChess-v0.8-Win64.zip` 后双击其中的程序。保留同目录的 `.pck`。详见 [中文说明](docs/试玩说明.txt) 和 [本版验收记录](docs/阵容验收.md)。
 
 从伙伴营地挑选三人，用金币招募、升级，激活组合羁绊。过关选择祝福。左键拖蓝方，Esc 取消，空格开战或暂停，Q 施放春雨，E 施放落雷，F2 切换画质，F11 全屏。演练场里可对比两套预设站位，不会改变远征进度。
+
+### 阵容手册
+
+远征、雪境和试炼布阵时按 **F6**，或点击[开始战斗左侧的阵容手册](docs/阵容入口.png)。有自动施法计划时左侧显示倒计时，按 F6 仍可打开手册。
+
+1. 选一套参考阵容，或点沙盘下半场的伙伴。点空格移动，点队友换位，点下方候补[替换伙伴](docs/沙盘换人.png)。取消选中后可切换灵兽和跟随对象。
+2. 右侧比较两队面对本关敌人时的战果。点[寻找更好站位](docs/阵容手册.png)试算多种摆法。推演会考虑装备、羁绊、祝福、灵兽、夜巡、[雪境符文](docs/雪境推演.png)和现有自动施法计划。手动施法会影响实战结果。
+3. 点「应用阵容」才会更改棋盘。遇到[未招募的伙伴](docs/阵容待招募.png)，可先点「只取站位」，保留当前队员和灵兽，再应用。雪境和试炼使用各自的临时队伍。
+4. 左侧三格可存入沙盘阵容，点记录可预览。覆盖和清空需要确认。Esc 依次取消确认、停止比较或关闭手册。保存的方案跨远征保留，只记录伙伴、位置、灵兽和跟随对象，保存在 `user://squads.save`。
+
+搜索会比较原站位、镜像、数套固定站位和雪境符文格上的队员排列。胜局先比较存活人数，再比较余血和用时。仅比较抽样候选，不保证找到最佳摆法。林间演练场仍使用固定阵容。
 
 ### 棋盘外观
 
@@ -66,7 +77,7 @@ Windows 离线 3D 养成自走棋原型。默认进入六关远征，也可从�
 - 远征布阵时开启夜巡。敌方生命提高 25%，陨星会袭击扎堆的伙伴。胜利额外获得 2 星砂和 1 熟练度。
 - 在无尽试炼中任选三人，每 4 波夜巡、每 5 波菇王。每突破一波最高纪录奖励 1 星砂。失败、平局或退出后结束试炼，远征进度保持原样。
 
-v0.7、v0.6 和 v0.5 共用 `user://firefly-v5.save` 及备份。如果都不可用，依次尝试迁移 v0.4、v0.3、v0.2 的本机旧档，保留迁移来源。直接从 v0.2 导入时每次历史通关补发 3 星砂，最多计算 100 次。
+v0.8、v0.7、v0.6 和 v0.5 共用 `user://firefly-v5.save` 及备份。如果都不可用，依次尝试迁移 v0.4、v0.3、v0.2 的本机旧档，保留迁移来源。直接从 v0.2 导入时每次历史通关补发 3 星砂，最多计算 100 次。
 
 ## 工程
 
@@ -78,6 +89,7 @@ v0.7、v0.6 和 v0.5 共用 `user://firefly-v5.save` 及备份。如果都不可
 | --- | --- |
 | `game/rules.gd` | 职业、属性、攻速、射程、双方站位、计时和落点合法性 |
 | `game/battle.gd` | 每秒 60 个逻辑步，广度优先寻路，预留起点和终点，弹丸与同一逻辑步命中结算 |
+| `game/squads.gd`、`squad_view.gd`、`formation_search.gd` | 本机阵容记录、沙盘编辑、战前推演和分帧比较候选站位 |
 | `game/replay.gd`、`replay_view.gd`、`tactic_search.gd` | 战斗回放、时间轴、试演、候选施法方案比较和重试计划面板 |
 | `game/familiar.gd`、`spirit_view.gd`、`spirit_model.gd`、`spirit_gallery.gd` | 灵兽技能和成长、选择与战报、三维模型和灵兽园展示 |
 | `game/main.gd` | 输入和布阵、战斗、最后一击停留、结算四个阶段 |
@@ -100,9 +112,10 @@ v0.7、v0.6 和 v0.5 共用 `user://firefly-v5.save` 及备份。如果都不可
 ./build.ps1
 ```
 
-换电脑时可以使用 `./build.ps1 -Godot 'D:/Godot/Godot_v4.5.1-stable_win64_console.exe'` 指定引擎路径。脚本依次运行规则、进度和无窗口自动试玩测试，导出程序、收集许可并打包。下列命令分别跑棋盘外观、时光沙漏、灵兽、雪境、远征、精致模式演练和流畅模式演练。测试会静音，不会覆盖玩家进度或外观偏好。
+换电脑时可以使用 `./build.ps1 -Godot 'D:/Godot/Godot_v4.5.1-stable_win64_console.exe'` 指定引擎路径。脚本依次运行规则、进度和无窗口自动试玩测试，导出程序、收集许可并打包。下列命令分别跑阵容手册、棋盘外观、时光沙漏、灵兽、雪境、远征、精致模式演练和流畅模式演练。测试会静音，不会覆盖玩家进度、阵容记录或外观偏好。
 
 ```powershell
+./dist/SproutChess/SproutChess.exe --fullscreen --log-file "$PWD/artifacts/release-squads.log" -- --tour --squads --fast
 ./dist/SproutChess/SproutChess.exe --fullscreen --log-file "$PWD/artifacts/release-style.log" -- --tour --style --fast
 ./dist/SproutChess/SproutChess.exe --fullscreen --log-file "$PWD/artifacts/release-replay.log" -- --tour --replay --fast
 ./dist/SproutChess/SproutChess.exe --fullscreen --log-file "$PWD/artifacts/release-spirits.log" -- --tour --spirits --fast

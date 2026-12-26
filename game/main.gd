@@ -3,7 +3,9 @@ const R = preload("res://rules.gd")
 const Battle = preload("res://battle.gd")
 const Garden = preload("res://garden.gd")
 const Piece = preload("res://piece.gd")
-const HUD = preload("res://style_view.gd")
+const HUD = preload("res://squad_view.gd")
+const Squads=preload("res://squads.gd")
+var squads:=Squads.new()
 const Style=preload("res://board_style.gd")
 const ALBUM:="user://相册"
 var appearance:=Style.new()
@@ -79,6 +81,7 @@ func _ready() -> void:
 	if not sandbox_test:
 		trip.restore()
 		appearance.restore()
+		squads.restore()
 	elif args.has("--tour"):
 		trip.token=0
 	add_child(garden)
@@ -397,6 +400,8 @@ func _review_action(key:String) -> void:
 
 func _process(dt: float) -> void:
 	clock+=dt
+	# Spend one search slice per rendered frame, even after a slow frame.
+	if popup=="squads" and squads.search: squads.advance(trip)
 	if paused:
 		dt=0
 	if review:
@@ -452,7 +457,7 @@ func _process(dt: float) -> void:
 		fx.pop_front()
 	while not support_effects.is_empty() and elapsed-support_effects[0].time>0.87:
 		support_effects.pop_front()
-	hud.queue_redraw()
+	hud.refresh_frame()
 
 func _follow_spirit(dt:float) -> void:
 	var slot:int=game.pet.slot
@@ -693,7 +698,75 @@ func _take_photo() -> void:
 	hud.queue_redraw()
 	if ok: sounds.play("bubble")
 
+func _squad_action(key:String) -> void:
+	if phase!=Phase.SETUP or not on_trip or held>=0 or not trip.can_manage(): return
+	if key=="open" and popup=="":
+		squads.open(trip,planned)
+		popup="squads"
+		over=-1
+		sounds.play("pick")
+		return
+	if popup!="squads": return
+	if key=="close":
+		squads.search=null
+		squads.pending=""
+		popup=""
+		sounds.play("back")
+		return
+	if key=="stop":
+		squads.search=null
+		squads.note="已停止比较，保留沙盘站位"
+		return
+	if squads.search: return
+	if squads.pending!="":
+		if key=="confirm": key=squads.pending
+		else:
+			squads.pending=""
+			return
+	elif key.begins_with("delete_") or key.begins_with("save_"):
+		if not squads.slots[key.get_slice("_",1).to_int()].is_empty():
+			squads.pending=key
+			return
+	squads.pending=""
+	var index:=key.get_slice("_",1).to_int()
+	match key.get_slice("_",0):
+		"save","delete":
+			var erase:=key.begins_with("delete")
+			if squads.store(index,erase,"" if sandbox_test else Squads.PATH):
+				squads.note=("已清空阵容 %d" if erase else "已存入阵容 %d")%(index+1)
+			else: squads.note="保存失败，请检查本机存储权限"
+		"example":
+			var plan:Dictionary=Squads.EXAMPLES[index]
+			squads.choose(trip,plan,plan.title)
+		"load":
+			if not squads.slots[index].is_empty():
+				squads.choose(trip,squads.slots[index],"阵容 %d"%(index+1))
+		"cell": squads.click_cell(trip,Vector2i(index%R.SIZE,index/R.SIZE))
+		"replace": squads.replace_member(trip,index)
+		"pet":
+			squads.draft.pet=wrapi(squads.draft.pet+1,-1,Familiar.NAMES.size())
+			squads.choose(trip,squads.draft,"自选阵容")
+		"buddy":
+			squads.draft.buddy=(squads.draft.buddy+1)%R.SIDES
+			squads.choose(trip,squads.draft,"自选阵容")
+		"current": squads.choose(trip,squads.original,"当前阵容")
+		"positions": squads.positions_only(trip)
+		"search": squads.start_search(trip)
+		"apply":
+			if squads.apply(trip):
+				popup=""
+				arrange(trip.cells)
+				save_trip()
+				toast("已应用沙盘阵容")
+				sounds.play("drop")
+				return
+	sounds.play("pick")
+
 func command(key: String) -> void:
+	if key.begins_with("squad_"):
+		_squad_action(key.trim_prefix("squad_"))
+		hud.queue_redraw()
+		return
 	if key.begins_with("style"):
 		_style_action(key)
 		return
@@ -815,6 +888,13 @@ func _input(e: InputEvent) -> void:
 			command("clean")
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_F6 or (e.keycode==KEY_ESCAPE and popup=="squads"):
+			pressed=""
+			if popup!="squads": command("squad_open")
+			elif squads.pending!="": command("squad_cancel")
+			elif squads.search: command("squad_stop")
+			else: command("squad_close")
+			return
 		if e.keycode==KEY_F4 and not e.alt_pressed:
 			command("clean")
 			return

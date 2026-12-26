@@ -257,6 +257,9 @@ func bonds(lineup: Array) -> Array:
 	return active
 
 func ally(role: int) -> Dictionary:
+	return _ally_for(role,team,cells)
+
+func _ally_for(role:int,lineup:Array,positions:Array) -> Dictionary:
 	var spec: Dictionary = R.CLASSES[role].duplicate()
 	var level := maxi(1,levels[role])
 	var aid := minf(0.32,losses*0.08)
@@ -273,7 +276,7 @@ func ally(role: int) -> Dictionary:
 	spec.armor=4 if 3 in gifts else 0
 	spec.drain=4 in gifts
 	spec.burst=5 in gifts
-	for index in bonds(team):
+	for index in bonds(lineup):
 		var pair: Array=BONDS[index]
 		if role!=pair[0] and role!=pair[1]: continue
 		match index:
@@ -283,23 +286,28 @@ func ally(role: int) -> Dictionary:
 			3: spec.period=roundi(spec.period*0.90)
 			4: spec.damage=roundi(spec.damage*1.08)
 	book.modify(role,spec)
-	if snow_stage>=0 and role in team:
-		Snow.apply_tile(snow_stage,cells[team.find(role)],spec)
+	if snow_stage>=0 and role in lineup:
+		Snow.apply_tile(snow_stage,positions[lineup.find(role)],spec)
 	return spec
 
 func encounter() -> Dictionary:
+	return encounter_for(team,cells,pet,buddy)
+
+# The sandbox uses the same bonuses as the live encounter, without borrowing
+# mutable campaign fields or changing the expedition's active party.
+func encounter_for(lineup:Array,positions:Array,pet_id:int,owner:int) -> Dictionary:
 	var wave:=wave_data()
 	var specs := []
-	for role in team:
-		specs.append(ally(role))
+	for role in lineup:
+		specs.append(_ally_for(role,lineup,positions))
 	var power: float = wave.power*(1.20 if hard else 1.0)
 	for role in wave.foes:
 		var data: Dictionary = R.CLASSES[role].duplicate()
 		data.hp = roundi(data.hp*power*(1.25 if night else 1.0))
 		data.damage = roundi(data.damage*power)
 		specs.append(data)
-	return {"roles":team+wave.foes,"specs":specs,"enemies":wave.cells,"casts":2 if 7 in gifts else 1,"night":night,"ice":book.stars()>=Snow.UNLOCK,
-		"pet":pet,"buddy":buddy,"affinity":book.affinity[pet] if pet>=0 else 0}
+	return {"roles":lineup+wave.foes,"specs":specs,"enemies":wave.cells,"casts":2 if 7 in gifts else 1,"night":night,"ice":book.stars()>=Snow.UNLOCK,
+		"pet":pet_id,"buddy":owner,"affinity":book.affinity[pet_id] if pet_id>=0 else 0}
 
 func settle_snow(battle) -> void:
 	if snow_stage<0 or battle.result==0 or not reward.is_empty(): return

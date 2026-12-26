@@ -1,0 +1,14 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+Vulkan 1.4.303 - Forward Mobile - Using Device #0: NVIDIA - NVIDIA GeForce MX350
+
+DEVICE NVIDIA GeForce MX350 mobile 11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz window=(1920, 1080) screen=(1920, 1080) msaa=0 3d scale=1.0
+DRAWS 519.0 primitives=115813.0
+SQUADS search elapsed_ms=3552
+SQUADS night candidates=42 original=2 tick=450 preview=1 tick=399 hp=[54, 0] cells=[(4, 5), (5, 4), (4, 3)]
+SQUADS real result=1 tick=399 survivors=2
+FRAMES all count=603 avg_fps=54.48 p95_ms=28.84 p99_ms=37.66 max_ms=59.02
+FRAMES formation search count=149 avg_fps=42.91 p95_ms=34.51 p99_ms=49.80 max_ms=54.43
+FRAMES squad battle count=196 avg_fps=59.75 p95_ms=19.10 p99_ms=26.49 max_ms=59.02
+FRAMES first impact count=15 avg_fps=60.12 p95_ms=21.38 p99_ms=21.38 max_ms=21.38
+FRAMES group hits count=243 avg_fps=59.76 p95_ms=18.69 p99_ms=24.45 max_ms=27.93
+TOUR failures=0

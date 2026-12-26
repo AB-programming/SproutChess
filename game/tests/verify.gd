@@ -95,6 +95,10 @@ func start(scene: Node) -> void:
 	motion(Vector2(5,600))
 	await get_tree().process_frame
 	if OS.get_cmdline_user_args().has("--tour"):
+		if OS.get_cmdline_user_args().has("--squads"):
+			await squad_tour()
+			save_and_quit()
+			return
 		if OS.get_cmdline_user_args().has("--style"):
 			await style_tour()
 			save_and_quit()
@@ -216,6 +220,147 @@ func scrub(tick:int) -> void:
 	motion(dest)
 	mouse(dest,false)
 	motion(Vector2(8,420))
+
+func squad_tour() -> void:
+	var hud=host.hud
+	var s=host.squads
+	var source=host.trip
+	var saved:Dictionary=source.snapshot()
+	await snap("squads-entry")
+	click(hud.SQUAD_BUTTON.get_center())
+	check(host.popup=="squads" and s.baseline==s.result,"open from setup")
+	if failures>0: return
+	keypress(KEY_SPACE)
+	keypress(KEY_F3)
+	check(host.popup=="squads" and host.phase==0,"modal blocks game commands")
+	click(hud.slot_write(0).get_center())
+	click(hud.sample_button(1).get_center())
+	click(hud.slot_write(1).get_center())
+	click(hud.sample_button(2).get_center())
+	click(hud.slot_write(2).get_center())
+	click(hud.DEPLOY_SQUAD.get_center())
+	check(host.popup=="squads" and s.result.is_empty() and source.snapshot()==saved,"locked roles")
+	await snap("squads-locked")
+	click(hud.POSITIONS.get_center())
+	check(s.draft.team==source.team and s.draft.pet==source.pet and s.draft.cells==s.slots[2].cells and not s.result.is_empty(),"positions only")
+	click(hud.square(s.draft.cells[0]).get_center())
+	click(hud.square(Vector2i(0,2)).get_center())
+	check(s.selected==0,"enemy not editable")
+	click(hud.square(Vector2i(5,4)).get_center())
+	click(hud.square(s.draft.cells[2]).get_center())
+	click(hud.square(s.draft.cells[0]).get_center())
+	check(s.draft.cells[2]==Vector2i(5,4) and s.selected<0,"move and swap")
+	click(hud.PET_CHANGE.get_center())
+	click(hud.OWNER_CHANGE.get_center())
+	check(s.draft.pet==0 and s.draft.buddy==0,"cycle pet and buddy")
+	click(hud.slot_write(0).get_center())
+	check(s.pending!="" and s.slots[0]==s.original,"no silent overwrite")
+	keypress(KEY_ESCAPE)
+	check(s.pending=="" and s.slots[0]==s.original,"cancel overwrite")
+	click(hud.slot_write(0).get_center())
+	click(hud.CONFIRM_SLOT.get_center())
+	check(s.slots[0]==s.draft,"confirm overwrite")
+	click(hud.slot_delete(0).get_center())
+	click(hud.KEEP_SLOT.get_center())
+	check(s.slots[0]==s.draft,"cancel deletion")
+	click(hud.slot_delete(0).get_center())
+	click(hud.CONFIRM_SLOT.get_center())
+	check(s.slots[0].is_empty() and not s.slots[1].is_empty(),"delete only selected")
+	click(hud.CURRENT.get_center())
+	click(hud.square(s.draft.cells[0]).get_center())
+	click(hud.PET_CHANGE.get_center())
+	check(s.draft.team[0]==3 and s.result.is_empty() and s.selected<0,"plan unrecruited healer")
+	click(hud.square(s.draft.cells[0]).get_center())
+	click(hud.PET_CHANGE.get_center())
+	check(s.draft==s.original and s.result==s.baseline,"swap guard back")
+	click(hud.slot_write(0).get_center())
+	click(hud.SEEK.get_center())
+	check(s.search!=null,"start search")
+	click(hud.SEEK.get_center())
+	check(not s.search and s.result==s.baseline,"stop preserves draft")
+	keypress(KEY_ESCAPE)
+	check(host.popup=="" and source.snapshot()==saved and host.cells==source.cells,"cancel without changes")
+	click(hud.MODE.get_center())
+	keypress(KEY_F6)
+	check(not host.on_trip and host.popup=="","drill unchanged")
+	click(hud.MODE.get_center())
+	if failures>0: return
+	click(hud.TRIAL.get_center())
+	click(hud.AGAIN.get_center())
+	keypress(KEY_F6)
+	click(hud.squad_slot(2).get_center())
+	click(hud.square(s.draft.cells[2]).get_center())
+	await snap("squads-swap")
+	click(hud.PET_CHANGE.get_center())
+	check(s.draft.team==[0,3,1] and not s.result.is_empty(),"preview free replacement in trial")
+	click(hud.squad_slot(2).get_center())
+	click(hud.DEPLOY_SQUAD.get_center())
+	check(host.trip.team==[0,3,4] and host.trip.pet==2 and host.game.units[1].role==3,"borrow team in trial")
+	click(hud.MODE.get_center())
+	click(hud.NORMAL.get_center())
+	check(host.trip==source and source.snapshot()==saved,"trial exit restores party")
+	click(hud.ENTRY.get_center())
+	click(hud.MAP_PLAY.get_center())
+	keypress(KEY_F6)
+	click(hud.sample_button(0).get_center())
+	click(hud.square(s.draft.cells[2]).get_center())
+	click(hud.square(Vector2i(3,5)).get_center())
+	await snap("squads-snow")
+	click(hud.DEPLOY_SQUAD.get_center())
+	check(host.trip.snow_stage==0 and host.game.units[0].spec.rune==1 and host.game.units[2].spec.rune==0,"runes after apply")
+	click(hud.MODE.get_center())
+	check(host.trip==source and source.snapshot()==saved,"snow exit restores party")
+	if failures>0: return
+	host.planned={120:"thunder"}
+	keypress(KEY_F6)
+	check(s.baseline.casts==1 and host.planned==s.orders,"automatic orders included")
+	click(hud.DEPLOY_SQUAD.get_center())
+	check(host.planned=={120:"thunder"},"save preserves auto-casts")
+	click(hud.PLAN_SETUP.get_center())
+	check(host.planned.is_empty(),"cancel auto-casts")
+	source.stage=1
+	source.gifts=[6]
+	source.night=true
+	source.pair(2,2)
+	host.enter_mode()
+	saved=source.snapshot()
+	check(source.valid(saved),"night sample matches campaign save format")
+	keypress(KEY_F6)
+	click(hud.SEEK.get_center())
+	var job=s.search
+	if not job:
+		check(false,"night search starts")
+		return
+	category="formation search"
+	var deadline:=Time.get_ticks_msec()+20000
+	var started:=Time.get_ticks_msec()
+	while s.search and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
+	category=""
+	print("SQUADS search elapsed_ms=",Time.get_ticks_msec()-started)
+	check(not hud.progress.visible,"counter hidden on completion")
+	check(not s.search and s.result.rank>=s.baseline.rank and saved==source.snapshot(),"complete isolated search")
+	print("SQUADS night candidates=",job.tested+1," original=",s.baseline.result," tick=",s.baseline.ticks," preview=",s.result.result," tick=",s.result.ticks," hp=",s.result.hp," cells=",s.draft.cells)
+	check(s.baseline.result==2 and s.result.result==1 and s.result.friends==2,"formation reverses night defeat")
+	motion(Vector2(16,700))
+	for frame in 9: await get_tree().process_frame
+	await snap("squads")
+	click(hud.DEPLOY_SQUAD.get_center())
+	check(host.cells==s.draft.cells and host.trip.cells==host.cells and host.popup=="","apply draft")
+	for frame in 10: await get_tree().process_frame
+	await snap("squads-applied")
+	click(hud.MAIN.get_center())
+	keypress(KEY_F6)
+	check(host.popup=="" and host.phase==1,"block in battle")
+	category="squad battle"
+	deadline=Time.get_ticks_msec()+30000
+	while host.phase!=3 and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
+	category=""
+	check(host.phase==3 and host.game.result==s.result.result and host.game.tick==s.result.ticks,"preview and actual outcome match")
+	print("SQUADS real result=",host.game.result," tick=",host.game.tick," survivors=",host.game.count(0))
+	await snap("squads-result")
+	if not capture and DisplayServer.get_name()!="headless": report_frames()
 
 func style_tour() -> void:
 	var hud=host.hud
