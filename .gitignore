@@ -1,0 +1,8 @@
+.tools/
+.godot/
+dist/
+artifacts/
+*.tmp
+*.log
+*.import~
+Thumbs.db

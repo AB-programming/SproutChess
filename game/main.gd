@@ -1,0 +1,436 @@
+extends Node3D
+const R = preload("res://rules.gd")
+const Battle = preload("res://battle.gd")
+const Garden = preload("res://garden.gd")
+const Piece = preload("res://piece.gd")
+const HUD = preload("res://journey_view.gd")
+const Chimes = preload("res://chimes.gd")
+const Trek = preload("res://expedition.gd")
+enum Phase {SETUP, FIGHT, FINISH, RESULT}
+
+var phase := Phase.SETUP
+var garden := Garden.new()
+var game := Battle.new()
+var hud := HUD.new()
+var sounds := Chimes.new()
+var pawns := []
+var cells := R.DEFAULT.duplicate()
+var held := -1
+var over := -1
+var pointer := Vector2(-100,-100)
+var grab_at := Vector2.ZERO
+var moving := false
+var preview_cell := Vector2i(-1,-1)
+var elapsed := 0.0
+var finish_time := 0.0
+var speed := 1
+var last_round := {}
+var fx := []
+var pressed := ""
+var message := ""
+var message_until := 0.0
+var round_id := 0
+var fast := true
+var trip := Trek.new()
+var on_trip := true
+var popup := ""
+var selected := 0
+var swapping := false
+var paused := false
+var sandbox_test := false
+var training := R.DEFAULT.duplicate()
+var save_error := false
+var support_effects := []
+var clock := 0.0
+
+func _ready() -> void:
+	var args:=OS.get_cmdline_user_args()
+	sandbox_test=args.has("--verify") or args.has("--tour")
+	on_trip=not args.has("--verify")
+	if not sandbox_test:
+		trip.restore()
+	elif args.has("--tour"):
+		trip.token=0
+	add_child(garden)
+	garden.performance_mode(fast)
+	pawns.resize(6)
+	add_child(sounds)
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	hud.host = self
+	layer.add_child(hud)
+	enter_mode()
+	if sandbox_test:
+		var verifier = load("res://tests/verify.gd").new()
+		add_child(verifier)
+		verifier.start.call_deferred(self)
+
+func save_trip() -> void:
+	if on_trip and not sandbox_test:
+		save_error = not trip.persist()
+
+func enter_mode() -> void:
+	popup=""
+	swapping=false
+	last_round={}
+	arrange(trip.cells if on_trip else training)
+	if on_trip:
+		if trip.completed:
+			popup="victory"
+		elif not trip.offers.is_empty():
+			popup="gifts"
+
+func rebuild() -> void:
+	game.reset(cells,trip.encounter() if on_trip else {})
+	for u in game.units:
+		var existing=pawns[u.id]
+		if existing and existing.role==u.role:
+			continue
+		if existing:
+			existing.free()
+		var piece:=Piece.new()
+		add_child(piece)
+		piece.build(u.id,u.role)
+		pawns[u.id]=piece
+
+func arrange(formation: Array) -> void:
+	cells = formation.duplicate()
+	rebuild()
+	phase = Phase.SETUP
+	speed = 1
+	paused=false
+	held = -1
+	over = -1
+	pressed = ""
+	finish_time = 0
+	fx.clear()
+	support_effects.clear()
+	message = ""
+	sounds.stop_all()
+	for u in game.units:
+		var p = pawns[u.id]
+		p.reset()
+		p.position = Garden.spot(u.pos())
+		p.landing = 1.0
+	garden.preview(-1,Vector2i(-1,-1),cells)
+
+func start_round() -> void:
+	if phase != Phase.SETUP or held>=0 or popup!="" or (on_trip and not trip.can_manage()):
+		return
+	rebuild()
+	if on_trip:
+		trip.cells=cells.duplicate()
+		save_trip()
+	pressed = ""
+	phase = Phase.FIGHT
+	speed = 1
+	round_id += 1
+	over = -1
+	message = ""
+	for u in game.units:
+		var p = pawns[u.id]
+		p.highlight(false)
+		p.position = Garden.spot(u.pos())
+		p.facing = PI if u.side==0 else 0
+		p.landing = 0
+	sounds.play("go")
+
+func stats() -> Dictionary:
+	var first := "—"
+	if game.first_hit >= 0:
+		first = game.units[game.first_hit].spec.name
+	return {"first":first, "shots":game.units[2].attempts, "damage":game.units[2].dealt, "result":game.result}
+
+func _physics_process(_delta: float) -> void:
+	if phase == Phase.FIGHT and not paused:
+		for _step in speed:
+			game.advance()
+			for e in game.events:
+				match e.type:
+					"fire":
+						pawns[e.from].swing = 1.0
+						if game.units[e.from].spec.reach >= 2:
+							sounds.play("cast")
+					"heal":
+						var u:=game.units[e.to]
+						support_effects.append({"type":"heal","world":Garden.spot(u.pos(),0.66),"value":e.amount,"time":elapsed})
+					"rain","thunder":
+						sounds.play("go")
+						for u in game.units:
+							if u.hp>0 and u.side==int(e.type=="thunder"):
+								support_effects.append({"type":e.type,"world":Garden.spot(u.pos(),0.15),"time":elapsed})
+					"wave":
+						support_effects.append({"type":"wave","world":Garden.spot(game.units[e.to].pos(),0.2),"time":elapsed,"boss":e.boss})
+					"hit":
+						var victim := game.units[e.to]
+						pawns[e.to].hurt = 1
+						var magic:bool=e.from<0 or game.units[e.from].spec.reach>=2
+						sounds.play("ping" if magic else "clack")
+						var recent:=false
+						for hit in fx:
+							if hit.to==e.to and elapsed-hit.time<0.22:
+								hit.amount+=e.damage
+								hit.magic=hit.magic or magic
+								hit.world=Garden.spot(victim.pos(),0.61)
+								recent=true
+								break
+						if not recent:
+							fx.append({"world":Garden.spot(victim.pos(),0.61), "time":elapsed,"amount":e.damage,"to":e.to,"magic":magic,"jitter":(e.from%3-1)*17})
+					"end":
+						phase = Phase.FINISH
+						finish_time = elapsed
+						if on_trip:
+							trip.settle(game.result==Battle.Outcome.WIN)
+							save_trip()
+			if phase != Phase.FIGHT:
+				break
+
+func _process(dt: float) -> void:
+	clock+=dt
+	if paused:
+		dt=0
+	elapsed += dt
+	if phase==Phase.FINISH and elapsed-finish_time > 0.98:
+		phase = Phase.RESULT
+		sounds.play(["go","win","loss","draw"][game.result])
+	if phase==Phase.SETUP and held<0:
+		over = pick(pointer)
+	var cursor := Input.CURSOR_ARROW
+	if held>=0:
+		cursor = Input.CURSOR_DRAG
+	elif over>=0 or hud.action(pointer)!="":
+		cursor = Input.CURSOR_POINTING_HAND
+	if Input.get_current_cursor_shape()!=cursor:
+		Input.set_default_cursor_shape(cursor)
+	for u in game.units:
+		var p = pawns[u.id]
+		if phase==Phase.SETUP:
+			p.highlight(held==u.id or (held<0 and u.id==over))
+			if u.id==held:
+				var pos := garden.floor_point(pointer) if moving else Garden.spot(cells[held])
+				p.lift = lerpf(p.lift,0.38,1-exp(-dt*29))
+				p.position = Vector3(clampf(pos.x,-3.5,3.5),p.lift,clampf(pos.z,-3.5,3.5))
+			else:
+				p.position = p.position.lerp(Garden.spot(u.pos()),1.0-exp(-dt*34))
+		else:
+			p.position = Garden.spot(u.pos())
+			if u.hp>0:
+				p.scale = p.scale.lerp(Vector3.ONE*0.84,1-exp(-dt*8))
+			if u.hp>0 and phase==Phase.FIGHT:
+				var d := Vector2.ZERO
+				if u.steps>0:
+					d = Vector2(u.dest-u.cell)
+				elif u.target>=0:
+					d = game.units[u.target].pos()-u.pos()
+				if d.length_squared()>0.001:
+					p.facing = atan2(d.x,d.y)
+			elif u.hp>0:
+				p.facing = 0.0
+		p.animate(u,dt*speed,elapsed,u.id==held,phase==Phase.RESULT and game.result!=Battle.Outcome.DRAW and u.hp>0)
+	while not fx.is_empty() and elapsed-fx[0].time>0.83:
+		fx.pop_front()
+	while not support_effects.is_empty() and elapsed-support_effects[0].time>0.87:
+		support_effects.pop_front()
+	hud.queue_redraw()
+
+func pick(pos: Vector2) -> int:
+	if phase!=Phase.SETUP or popup!="" or hud.action(pos)!="":
+		return -1
+	var selected := -1
+	var best := 1.0
+	for i in R.SIDES:
+		var base := garden.camera.unproject_position(Garden.spot(cells[i]))
+		var offset := (pos-base+Vector2(0,45))/Vector2(58,87)
+		var dist := offset.length_squared()
+		if dist<best:
+			selected = i
+			best = dist
+	return selected
+
+func drag_to(pos: Vector2) -> void:
+	if pos.distance_to(grab_at)>7.0:
+		moving = true
+	preview_cell = garden.cell_at(pos) if moving else cells[held]
+	garden.preview(held,preview_cell,cells)
+
+func release_piece(cancel: bool) -> void:
+	if held<0:
+		return
+	var legal := not cancel and R.legal(cells,held,preview_cell)
+	if legal:
+		cells[held] = preview_cell
+		rebuild()
+		if on_trip:
+			trip.cells=cells.duplicate()
+			save_trip()
+	elif not cancel:
+		toast("请放在我方半场的空格")
+	var p = pawns[held]
+	p.landing = 1
+	p.lift = 0
+	p.highlight(false)
+	sounds.play("drop" if legal else "back")
+	held = -1
+	garden.preview(held,preview_cell,cells)
+
+func toast(line: String) -> void:
+	message = line
+	message_until = clock+1.85
+
+func _camp_action(key: String) -> void:
+	if key.begins_with("hero"):
+		selected=key.trim_prefix("hero").to_int()
+		swapping=false
+		popup="camp"
+	elif key=="buy":
+		if trip.buy(selected):
+			arrange(cells)
+			save_trip()
+			sounds.play("go")
+			return
+		else:
+			toast("金币不足，过关可获得 5 金币")
+	elif key=="swap":
+		swapping=not swapping
+	elif key.begins_with("slot"):
+		if trip.substitute(selected,key.trim_prefix("slot").to_int()):
+			swapping=false
+			popup=""
+			arrange(cells)
+			save_trip()
+			toast(R.CLASSES[selected].name+" 已上阵")
+	elif key.begins_with("gift"):
+		if trip.choose(key.trim_prefix("gift").to_int()):
+			popup=""
+			arrange(cells)
+			save_trip()
+			toast("获得祝福 · "+Trek.GIFTS[trip.gifts.back()][0])
+	elif key in ["normal","hard"]:
+		trip.restart(key=="hard")
+		enter_mode()
+		save_trip()
+	elif key=="reset_trip":
+		popup="restart"
+	elif key=="journal":
+		popup="journal"
+	elif key=="bonds":
+		popup="bonds"
+	elif key=="back":
+		if popup=="restart" and trip.completed:
+			popup="victory"
+		elif popup!="gifts":
+			popup=""
+		swapping=false
+	sounds.play("pick")
+
+func command(key: String) -> void:
+	if key=="main" and popup!="":
+		return
+	match key:
+		"mode":
+			if phase!=Phase.SETUP or held>=0:
+				return
+			if not on_trip:
+				training=cells.duplicate()
+			on_trip=not on_trip
+			enter_mode()
+			sounds.play("pick")
+		"pause":
+			if phase==Phase.FIGHT:
+				paused=not paused
+		"rain","thunder":
+			if phase==Phase.FIGHT and on_trip and not paused:
+				if not game.cast(key) and game.casts>0:
+					toast("战术正在蓄力")
+		"deploy":
+			trip.cells=Trek.START.duplicate()
+			arrange(trip.cells)
+			save_trip()
+			toast("已恢复初始站位")
+		"quality":
+			fast = not fast
+			garden.performance_mode(fast)
+			sounds.play("pick")
+		"sound":
+			sounds.muted = not sounds.muted
+			sounds.stop_all()
+			sounds.play("pick")
+		"screen":
+			var w := get_window()
+			w.mode = Window.MODE_WINDOWED if w.mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		"front","safe","reset":
+			if phase==Phase.SETUP and held<0:
+				arrange(R.EXPOSED if key=="front" else R.DEFAULT)
+				sounds.play("drop")
+				if key=="reset":
+					toast("已恢复默认站位")
+		"main":
+			if phase==Phase.SETUP:
+				start_round()
+			elif phase==Phase.RESULT:
+				if on_trip and game.result==Battle.Outcome.WIN:
+					popup="victory" if trip.completed else "gifts"
+					arrange(cells)
+				else:
+					last_round = stats()
+					arrange(cells)
+				sounds.play("pick")
+		"speed":
+			speed = 3-speed
+			sounds.play("pick")
+		_:
+			if phase==Phase.SETUP and on_trip:
+				_camp_action(key)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		pressed = ""
+		release_piece(true)
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_ESCAPE:
+			pressed = ""
+			if held>=0:
+				release_piece(true)
+			elif popup in ["camp","restart","journal","bonds"]:
+				if swapping: swapping=false
+				else: command("back")
+			elif phase==Phase.FIGHT:
+				command("pause")
+		elif e.keycode==KEY_F11:
+			command("screen")
+		elif e.keycode==KEY_F2:
+			command("quality")
+		elif e.keycode==KEY_Q:
+			command("rain")
+		elif e.keycode==KEY_E:
+			command("thunder")
+		elif e.keycode in [KEY_P,KEY_SPACE] and phase==Phase.FIGHT:
+			command("pause")
+		elif e.keycode in [KEY_SPACE,KEY_ENTER] and held<0:
+			command("main")
+	if e is InputEventMouseMotion:
+		pointer = e.position
+		if held>=0 and (not moving or garden.cell_at(pointer)!=preview_cell):
+			drag_to(pointer)
+	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
+		pointer = e.position
+		if e.pressed and held<0:
+			pressed = hud.action(pointer)
+			if pressed.is_empty() and phase==Phase.SETUP:
+				held = pick(pointer)
+				if held>=0:
+					grab_at = pointer
+					moving = false
+					message = ""
+					drag_to(pointer)
+					sounds.play("pick")
+		elif not e.pressed:
+			if held>=0:
+				drag_to(pointer)
+				release_piece(false)
+			elif pressed!="" and pressed==hud.action(pointer):
+				command(pressed)
+			pressed = ""
+

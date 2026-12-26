@@ -1,0 +1,25 @@
+param([string]$Godot = (Join-Path $PSScriptRoot '.tools/godot/Godot_v4.5.1-stable_win64_console.exe'))
+$ErrorActionPreference = 'Stop'
+if (-not (Test-Path -LiteralPath $Godot)) { throw 'Supply the Godot 4.5.1 console path with -Godot.' }
+$Godot = (Resolve-Path -LiteralPath $Godot).Path
+$game = Join-Path $PSScriptRoot 'game'
+$build = Join-Path $PSScriptRoot 'dist/SproutChess'
+$reports = Join-Path $PSScriptRoot 'artifacts'
+New-Item -ItemType Directory -Force -Path $build,$reports | Out-Null
+
+function Invoke-SproutGodot([string]$Task, [string[]]$Options) {
+    $log = Join-Path $reports "$Task.log"
+    & $Godot --headless --path $game --log-file $log @Options
+    if ($LASTEXITCODE -ne 0 -or (Select-String -LiteralPath $log -Pattern 'ERROR:')) { throw "Failed $Task. See $log" }
+}
+Invoke-SproutGodot 'simulation' @('-s', 'tests/simulation.gd')
+Invoke-SproutGodot 'campaign' @('-s', 'tests/campaign.gd')
+Invoke-SproutGodot 'tour' @('--fixed-fps','60','--quit-after','4000','--','--tour','--fast')
+if (-not (Select-String -LiteralPath (Join-Path $reports 'tour.log') -Pattern 'TOUR failures=0')) { throw 'Incomplete campaign test' }
+Invoke-SproutGodot 'export' @('--export-release','Windows Desktop','../dist/SproutChess/SproutChess.exe')
+Invoke-SproutGodot 'licenses' @('-s','../tests/licenses.gd')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docs/试玩说明.txt') -Destination $build
+$files = foreach ($file in 'SproutChess.exe','SproutChess.pck','Godot-LICENSES.txt','试玩说明.txt') {
+    Join-Path $build $file
+}
+Compress-Archive -LiteralPath $files -DestinationPath (Join-Path $PSScriptRoot 'dist/SproutChess-v0.2-Win64.zip') -Force
