@@ -3,7 +3,12 @@ const R = preload("res://rules.gd")
 const Battle = preload("res://battle.gd")
 const Garden = preload("res://garden.gd")
 const Piece = preload("res://piece.gd")
-const HUD = preload("res://squad_view.gd")
+const HUD = preload("res://puzzle_view.gd")
+const Puzzles=preload("res://puzzles.gd")
+var puzzle:=Puzzles.new()
+var puzzle_demo:=false
+var puzzle_base:Dictionary
+var expedition_orders:={}
 const Squads=preload("res://squads.gd")
 var squads:=Squads.new()
 const Style=preload("res://board_style.gd")
@@ -82,6 +87,7 @@ func _ready() -> void:
 		trip.restore()
 		appearance.restore()
 		squads.restore()
+		puzzle.restore()
 	elif args.has("--tour"):
 		trip.token=0
 	add_child(garden)
@@ -145,10 +151,19 @@ func enter_mode() -> void:
 		elif not trip.offers.is_empty():
 			popup="gifts"
 
+func _display_board(look:Style) -> void:
+	if puzzle.active():
+		var theme=look.copy()
+		if theme.landscape==Style.AUTO: theme.landscape=puzzle.stage().scene
+		garden.display(theme,puzzle.stage().night,-1)
+	else:
+		garden.display(look,on_trip and trip.night,trip.snow_stage)
+
 func rebuild() -> void:
-	garden.display(appearance,on_trip and trip.night,trip.snow_stage)
+	_display_board(appearance)
 	if trip.snow_stage>=0: trip.cells=cells.duplicate()
 	round_setup=trip.encounter() if on_trip else {}
+	if puzzle.active(): round_setup=puzzle.encounter()
 	game.reset(cells,round_setup)
 	spirit.visible=game.pet.kind>=0
 	if spirit.visible:
@@ -190,6 +205,9 @@ func arrange(formation: Array) -> void:
 
 func start_round() -> void:
 	if phase != Phase.SETUP or held>=0 or popup!="" or (on_trip and not trip.can_manage()):
+		return
+	if puzzle.active() and puzzle.moved(cells)<0:
+		toast("先挪动一名伙伴")
 		return
 	rebuild()
 	if on_trip:
@@ -292,7 +310,10 @@ func _physics_process(_delta: float) -> void:
 				planned.clear()
 				phase = Phase.FINISH
 				finish_time = elapsed
-				if on_trip:
+				if puzzle.active():
+					if puzzle.finish(cells,game) or puzzle.save_error:
+						puzzle.save_error=not sandbox_test and not puzzle.persist()
+				elif on_trip:
 					if trip.snow_stage>=0: trip.settle_snow(game)
 					else: trip.settle(game.result==Battle.Outcome.WIN,game.units)
 					save_trip()
@@ -331,11 +352,17 @@ func _seek(tick:int) -> void:
 	elapsed=game.tick/float(R.HZ)
 	_show_positions()
 
-func _open_review() -> void:
-	if phase!=Phase.RESULT or review: return
+func _open_review(demo:=false) -> void:
+	if review: return
+	if demo:
+		if not puzzle.active() or phase!=Phase.SETUP or held>=0 or popup!="": return
+	elif phase!=Phase.RESULT: return
+	puzzle_demo=demo
 	finished_game=game
 	finished_time=elapsed
-	review=Replay.new(cells,round_setup,game.orders)
+	review=Replay.new(puzzle.stage().start if demo else cells,round_setup,game.orders)
+	if puzzle.active():
+		puzzle_base=review.original if demo else Replay.new(puzzle.stage().start,round_setup,{}).original
 	game=review.cursor
 	phase=Phase.FIGHT
 	_seek(0)
@@ -345,6 +372,11 @@ func _close_review() -> void:
 	review=null
 	game=finished_game
 	finished_game=null
+	puzzle_base={}
+	if puzzle_demo:
+		puzzle_demo=false
+		arrange(cells)
+		return
 	phase=Phase.RESULT
 	elapsed=finished_time
 	pressed=""
@@ -659,7 +691,7 @@ func _style_action(key:String) -> void:
 			toast("已保存棋盘外观")
 		draft=null
 		popup=""
-		garden.display(appearance,on_trip and trip.night,trip.snow_stage)
+		_display_board(appearance)
 		sounds.play("honey" if key=="style_apply" else "back")
 		return
 	if key.begins_with("style_scene_"): draft.landscape=key.trim_prefix("style_scene_").to_int()
@@ -672,7 +704,7 @@ func _style_action(key:String) -> void:
 		draft.landscape=index
 		draft.tiles=style_rng.randi_range(0,Style.TILES.size()-1)
 	else: return
-	garden.display(draft,on_trip and trip.night,trip.snow_stage)
+	_display_board(draft)
 	sounds.play("pick")
 
 func _take_photo() -> void:
@@ -762,7 +794,64 @@ func _squad_action(key:String) -> void:
 				return
 	sounds.play("pick")
 
+func _play_puzzle(id:int) -> void:
+	if id<0 or id>=Puzzles.STAGES.size(): return
+	if not puzzle.active():
+		expedition_orders=planned.duplicate()
+		planned.clear()
+		on_trip=false
+	puzzle.enter(id)
+	popup=""
+	arrange(puzzle.stage().start)
+	sounds.play("pick")
+
+func _puzzle_action(key:String) -> void:
+	if held>=0 or review or phase not in [Phase.SETUP,Phase.RESULT]: return
+	if key=="book" and popup=="":
+		if not puzzle.active() and (not on_trip or phase!=Phase.SETUP or trip.side_mode() or not trip.can_manage()): return
+		popup="puzzles"
+		over=-1
+		sounds.play("pick")
+		return
+	if popup=="puzzles":
+		if key=="close":
+			popup=""
+			sounds.play("back")
+			return
+		if key.begins_with("play_"):
+			_play_puzzle(key.trim_prefix("play_").to_int())
+			return
+	if not puzzle.active() or popup not in ["","puzzles"]: return
+	if key=="exit":
+		puzzle.enter(-1)
+		popup=""
+		on_trip=true
+		planned=expedition_orders
+		expedition_orders={}
+		arrange(trip.cells)
+		toast("已返回原远征")
+		sounds.play("back")
+	elif key=="reset":
+		arrange(puzzle.stage().start)
+		sounds.play("back")
+	elif key=="demo":
+		_open_review(true)
+	elif key=="hint" and phase==Phase.SETUP:
+		puzzle.hint=(puzzle.hint+1)%3
+		sounds.play("pick")
+	elif key=="best" and phase==Phase.SETUP:
+		var best:Dictionary=puzzle.records[puzzle.index]
+		if best.is_empty(): return
+		puzzle.hint=0
+		arrange(puzzle.placed(best.slot,best.cell))
+		toast("已摆好我的最佳走法")
+		sounds.play("drop")
+
 func command(key: String) -> void:
+	if key.begins_with("puzzle_"):
+		_puzzle_action(key.trim_prefix("puzzle_"))
+		return
+	if puzzle.active() and key in ["mode","front","safe","reset","deploy"]: return
 	if key.begins_with("squad_"):
 		_squad_action(key.trim_prefix("squad_"))
 		hud.queue_redraw()
@@ -848,6 +937,11 @@ func command(key: String) -> void:
 			if phase==Phase.SETUP:
 				start_round()
 			elif phase==Phase.RESULT:
+				if puzzle.active():
+					if game.result!=Battle.Outcome.WIN: _puzzle_action("reset")
+					elif puzzle.index+1<Puzzles.STAGES.size(): _play_puzzle(puzzle.index+1)
+					else: _puzzle_action("book")
+					return
 				if trip.snow_stage>=0:
 					var won:bool=game.result==Battle.Outcome.WIN
 					arrange(cells)
@@ -888,6 +982,10 @@ func _input(e: InputEvent) -> void:
 			command("clean")
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_F7 or (e.keycode==KEY_ESCAPE and (popup=="puzzles" or (puzzle.active() and popup=="" and held<0 and phase in [Phase.SETUP,Phase.RESULT]))):
+			pressed=""
+			command("puzzle_close" if popup=="puzzles" else "puzzle_book")
+			return
 		if e.keycode==KEY_F6 or (e.keycode==KEY_ESCAPE and popup=="squads"):
 			pressed=""
 			if popup!="squads": command("squad_open")
@@ -968,6 +1066,10 @@ func _input(e: InputEvent) -> void:
 				grab_at=pointer
 			if pressed.is_empty() and phase==Phase.SETUP:
 				held = pick(pointer)
+				if held>=0 and puzzle.active() and puzzle.moved(cells) not in [-1,held]:
+					held=-1
+					toast("换人前请先撤回这一步")
+					return
 				if held>=0:
 					grab_at = pointer
 					moving = false

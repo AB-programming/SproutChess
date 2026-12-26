@@ -1,0 +1,12 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+PUZZLE 1 start=2 legal=45 wins=16 gold=5 hint_tick=366 best_gold_tick=366
+PUZZLE 2 start=2 legal=45 wins=13 gold=3 hint_tick=425 best_gold_tick=425
+PUZZLE 3 start=2 legal=45 wins=12 gold=2 hint_tick=418 best_gold_tick=418
+PUZZLE 4 start=2 legal=45 wins=6 gold=1 hint_tick=319 best_gold_tick=319
+PUZZLE 5 start=2 legal=45 wins=5 gold=1 hint_tick=307 best_gold_tick=307
+PUZZLE 6 start=2 legal=45 wins=5 gold=1 hint_tick=354 best_gold_tick=354
+PUZZLE 7 start=2 legal=45 wins=4 gold=2 hint_tick=503 best_gold_tick=503
+PUZZLE 8 start=2 legal=45 wins=2 gold=1 hint_tick=465 best_gold_tick=465
+PUZZLE 9 start=2 legal=45 wins=5 gold=2 hint_tick=380 best_gold_tick=380
+PUZZLES starts=9 moves=405 wins=68 gold=18 failures=0

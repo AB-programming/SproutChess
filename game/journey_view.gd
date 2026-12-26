@@ -241,6 +241,9 @@ func _report() -> void:
 			_frame(Rect2(1314,754,244,44))
 			_txt("重试加成   +%d%%"%mini(32,trip.losses*8),Vector2(1436,776),19,LIME)
 		return
+	_battle_report()
+
+func _battle_report() -> void:
 	for side in 2:
 		var x:=34 if side==0 else 1304
 		_frame(Rect2(x,295,262,304))

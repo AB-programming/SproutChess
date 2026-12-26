@@ -135,6 +135,7 @@ func _top() -> void:
 	_star(p+Vector2(0,8),12,GOLD,5)
 	_txt("芽芽棋境",Vector2(202,54),40,PAPER,true,9)
 	var mode := "林间演练场   ·   3 对 3"
+	if host.puzzle.active(): mode="一步棋谜   ·   第 %d 题"%(host.puzzle.index+1)+("   ·   夜巡" if host.game.night else "")
 	if host.on_trip:
 		mode = ("荆棘" if host.trip.hard else "萤火")+"远征    ·    第 %d 关"%(host.trip.stage+1)
 		if host.trip.trial_wave>0: mode="无尽试炼    ·    第 %d 波"%host.trip.trial_wave
@@ -227,6 +228,7 @@ func _report() -> void:
 		_txt("—" if plan else str(now[key]),Vector2(1517,y),19,TEAL)
 
 func _pawn_bars() -> void:
+	var placed:Array[Vector2]=[]
 	for u in host.game.units:
 		if u.hp<=0 or u.id==host.held:
 			continue
@@ -243,6 +245,11 @@ func _pawn_bars() -> void:
 			p.y -= clearance * (1.0 if host.phase==0 else 0.84)
 		else:
 			p.y += (41 if u.pos().y<3 else 46) * (1.0 if host.phase==0 else 0.85)
+		if host.phase==0:
+			for previous in placed:
+				if absf(p.x-previous.x)<90 and absf(p.y-previous.y)<23:
+					p.y=previous.y-24
+			placed.append(p)
 		var c := TEAL if u.side==0 else RED
 		if u.shield>0:
 			_panel(Rect2(p.x-36,p.y-17,78,10),DEEP,4)

@@ -95,6 +95,10 @@ func start(scene: Node) -> void:
 	motion(Vector2(5,600))
 	await get_tree().process_frame
 	if OS.get_cmdline_user_args().has("--tour"):
+		if OS.get_cmdline_user_args().has("--puzzles"):
+			await puzzle_tour()
+			save_and_quit()
+			return
 		if OS.get_cmdline_user_args().has("--squads"):
 			await squad_tour()
 			save_and_quit()
@@ -220,6 +224,160 @@ func scrub(tick:int) -> void:
 	motion(dest)
 	mouse(dest,false)
 	motion(Vector2(8,420))
+
+func puzzle_fight() -> void:
+	var hud=host.hud
+	click(hud.MAIN.get_center())
+	check(host.phase==1 and host.game.casts==0,"start fixed puzzle")
+	if host.phase!=1: return
+	keypress(KEY_F7)
+	keypress(KEY_E)
+	check(host.popup=="" and host.game.orders.is_empty(),"menu and spells locked during battle")
+	keypress(KEY_SPACE)
+	check(host.paused,"pause puzzle")
+	keypress(KEY_SPACE)
+	click(hud.SPEED.get_center())
+	check(host.speed==2,"accelerate puzzle")
+	category="puzzle battle"
+	var deadline:=Time.get_ticks_msec()+25000
+	while host.phase!=3 and Time.get_ticks_msec()<deadline:
+		await get_tree().process_frame
+	category=""
+	check(host.phase==3 and host.game.orders.is_empty(),"settled without commands")
+	print("PUZZLE id=",host.puzzle.index+1," result=",host.game.result," ticks=",host.game.tick," alive=",host.game.count(0)," gold=",host.puzzle.last.get("gold",false))
+	for i in 4: await get_tree().process_frame
+
+func puzzle_tour() -> void:
+	var hud=host.hud
+	var p=host.puzzle
+	var t=host.trip
+	await snap("puzzle-entry")
+	t.pair(1,1)
+	t.night=true
+	host.enter_mode()
+	host.planned={120:"thunder"}
+	var saved:Dictionary=t.snapshot()
+	click(hud.RIDDLES.get_center())
+	check(host.popup=="puzzles" and not p.active(),"open from campaign")
+	keypress(KEY_SPACE)
+	keypress(KEY_F6)
+	check(host.popup=="puzzles" and host.phase==0,"modal protection")
+	keypress(KEY_ESCAPE)
+	check(host.popup=="" and t.snapshot()==saved and not p.active(),"cancel book")
+	keypress(KEY_F7)
+	await snap("puzzle-book")
+	if failures>0: return
+	click(hud.puzzle_card(0).get_center())
+	check(p.index==0 and host.cells==p.stage().start and not host.on_trip and host.planned.is_empty(),"fixed setup")
+	check(not host.game.night and host.game.pet.kind<0 and not host.garden.nocturnal,"no campaign bonuses")
+	keypress(KEY_F6)
+	keypress(KEY_SPACE)
+	check(host.phase==0 and host.popup=="" and hud.action(hud.MAIN.get_center())=="","must make one move")
+	drag(0,center(Vector2i(1,3)))
+	drag(0,center(Vector2i(0,2)))
+	drag(0,center(Vector2i(0,4)),true)
+	check(host.cells==p.stage().start,"invalid moves and cancellation")
+	drag(0,center(Vector2i(4,3)))
+	mouse(center(host.cells[1])-Vector2(0,28),true)
+	check(host.held<0,"second piece blocked")
+	mouse(center(Vector2i(3,4)),false)
+	check(p.moved(host.cells)==0,"first move preserved")
+	var attempt:Array=host.cells.duplicate()
+	click(hud.DEMO.get_center())
+	check(host.puzzle_demo and host.review!=null and host.puzzle_base.result==2,"watch original losing board")
+	if failures>0: return
+	scrub(host.review.original.ticks)
+	check(host.game.result==2 and host.review.cells==p.stage().start,"scrub to original defeat")
+	click(hud.EXIT_REVIEW.get_center())
+	check(not host.puzzle_demo and host.phase==0 and host.cells==attempt and p.tried.is_empty() and p.cleared()==0,"demo preserves draft and attempts")
+	drag(0,center(Vector2i(5,5)))
+	check(host.cells[0]==Vector2i(5,5),"revise same piece")
+	click(hud.REWIND_MOVE.get_center())
+	check(host.cells==p.stage().start,"undo")
+	var bad:=Vector2i(-1,-1)
+	for i in 15:
+		var cell:=Vector2i(i%6,3+i/6)
+		if cell in host.cells: continue
+		var sample=host.Battle.new()
+		sample.reset(p.placed(0,cell),p.encounter())
+		while not sample.result: sample.advance()
+		if sample.result==2:
+			bad=cell
+			break
+	check(bad.x>=0,"losing move found")
+	if failures>0: return
+	drag(0,center(bad))
+	await puzzle_fight()
+	check(host.game.result==2 and p.cleared()==0 and p.tried.size()==1,"loss leaves notebook unchanged")
+	click(hud.MAIN.get_center())
+	check(host.phase==0 and host.cells==p.stage().start,"retry restores puzzle")
+	drag(0,center(Vector2i(4,3)))
+	await puzzle_fight()
+	check(host.game.result==1 and not p.last.gold and p.cleared()==1 and p.cleared(true)==0,"green leaf only")
+	if failures>0: return
+	click(hud.REPEAT.get_center())
+	click(hud.BEST_MOVE.get_center())
+	check(host.cells[0]==Vector2i(4,3),"load best move")
+	click(hud.REWIND_MOVE.get_center())
+	click(hud.SHOW_CLUE.get_center())
+	check(p.hint==1,"hint step one")
+	click(hud.SHOW_CLUE.get_center())
+	motion(Vector2(4,800))
+	for i in 12: await get_tree().process_frame
+	await snap("puzzle-hint")
+	check(p.hint==2 and host.cells==p.stage().start,"clue cannot move piece")
+	drag(0,center(p.stage().target))
+	await puzzle_fight()
+	check(p.last.gold and p.cleared(true)==1 and p.records[0].ticks==366,"gold replaces green")
+	if failures>0: return
+	await snap("puzzle-gold")
+	var records:Array=p.records.duplicate(true)
+	click(hud.REVIEW.get_center())
+	check(host.review!=null and host.review.original.ticks==366 and host.puzzle_base.result==2,"puzzle replay and original defeat")
+	if failures>0: return
+	scrub(245)
+	keypress(KEY_E)
+	check(not host.review.preview and not host.can_bring_plan(),"no replay orders")
+	await snap("puzzle-replay")
+	keypress(KEY_ESCAPE)
+	check(host.phase==3 and p.records==records,"replay does not resettle")
+	click(hud.MAIN.get_center())
+	check(p.index==1 and p.hint==0 and p.tried.is_empty(),"next puzzle")
+	keypress(KEY_F3)
+	click(hud.scene_row(2).get_center())
+	check(not host.game.night and host.garden.scene_id==2,"cosmetic only")
+	keypress(KEY_ESCAPE)
+	check(host.garden.scene_id==4,"stage scene restored")
+	for id in range(1,9):
+		if id!=p.index:
+			keypress(KEY_F7)
+			click(hud.puzzle_card(id).get_center())
+		check(p.index==id and host.game.night==p.stage().night and host.garden.scene_id==p.stage().scene,"choose stage and weather")
+		if failures>0: return
+		var data:Dictionary=p.stage()
+		drag(data.slot,center(data.target))
+		check(p.moved(host.cells)==data.slot,"drag hint solution")
+		if failures>0: return
+		if id==8:
+			for frame in 10: await get_tree().process_frame
+			await snap("puzzle-kings")
+		if id==8 or DisplayServer.get_name()=="headless":
+			await puzzle_fight()
+			check(p.last.gold and host.game.result==1,"gold solution works in real game")
+			if failures>0: return
+	click(hud.MAIN.get_center())
+	check(host.popup=="puzzles","final stage returns to book")
+	await snap("puzzle-progress")
+	keypress(KEY_ESCAPE)
+	click(hud.LEAVE_BOOK.get_center())
+	check(host.on_trip and not p.active() and host.trip==t and host.trip.snapshot()==saved and host.cells==t.cells,"campaign restored")
+	check(host.planned=={120:"thunder"} and host.game.night and host.game.pet.kind==1,"restore spells and pet")
+	click(hud.ENTRY.get_center())
+	click(hud.MAP_PLAY.get_center())
+	keypress(KEY_F7)
+	check(host.trip.snow_stage==0 and host.popup=="" and not p.active(),"no nested puzzle")
+	print("PUZZLES visited=9 cleared=",p.cleared()," gold=",p.cleared(true)," campaign_unchanged=",saved==t.snapshot())
+	if not capture and DisplayServer.get_name()!="headless": report_frames()
 
 func squad_tour() -> void:
 	var hud=host.hud

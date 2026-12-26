@@ -145,20 +145,33 @@ func _compare() -> void:
 	_frame(Rect2(1291,124,278,268),25)
 	_txt("结局对比",Vector2(1430,158),26,GOLD)
 	_panel(Rect2(1304,186,252,37),DEEP,11)
-	_txt("原局",Vector2(1429,205),18,PAPER)
-	_txt("试演",Vector2(1511,205),18,LILAC)
+	var puzzle:bool=host.puzzle.active()
+	_txt("题面" if puzzle else "原局",Vector2(1429,205),18,PAPER)
+	_txt("本局" if puzzle else "试演",Vector2(1511,205),18,LILAC)
 	for j in 4:
 		var y:=246+39*j
 		_txt(["胜负","我方存活","我方余血","战斗用时"][j],Vector2(1349,y),17,SAGE,false)
 		for i in 2:
 			var t:Dictionary=r.original if i==0 else r.track
+			if puzzle and i==0: t=host.puzzle_base
 			var c:Color=[PAPER,TEAL,RED,GOLD][t.result] if j==0 else (PAPER if i==0 else LILAC)
 			var line:String=[TAGS[t.result],str(t.alive)+" 人",str(t.hp[0]),"%.2f 秒"%(t.ticks/60.0)][j]
-			if i==1 and not r.preview:
+			if i==1 and (host.puzzle_demo if puzzle else not r.preview):
 				c=SAGE
 				line="—"
 			_txt(line,Vector2(1429+82*i,y),17,c)
 	_frame(Rect2(1291,410,278,313),25)
+	if host.puzzle.active():
+		var data:Dictionary=host.puzzle.last
+		_txt("题面演示" if host.puzzle_demo else "棋谜复盘",Vector2(1430,450),24,GOLD)
+		_txt(host.puzzle.stage().name,Vector2(1430,492),22,PAPER)
+		_txt("金叶目标",Vector2(1430,550),18,GOLD)
+		_txt(host.Puzzles.objective(host.puzzle.index),Vector2(1430,587),21,PAPER)
+		if host.puzzle_demo:
+			_txt("观察谁最先倒下",Vector2(1430,647),19,TEAL)
+			_txt("返回后保留刚才的摆法",Vector2(1430,681),17,SAGE,false)
+		else: _txt("已拿到金叶" if data.gold else "本局未获金叶",Vector2(1430,665),19,TEAL if data.gold else SAGE)
+		return
 	if not host.on_trip:
 		_txt("演练复盘",Vector2(1430,450),24,GOLD)
 		var data:Dictionary=host.stats()
@@ -214,9 +227,12 @@ func _timeline() -> void:
 	_button(NEXT,"下一事件",false,true,19)
 	_txt("%.2f  /  %.2f 秒"%[host.game.tick/60.0,t.ticks/60.0],Vector2(738,824),23,PAPER)
 	_txt("拖动回看   ·   ←  →  移动半秒",Vector2(738,854),16,SAGE,false)
-	_button(ORIGINAL,"恢复原局",false,r.preview,19)
-	_button(REPLAN,"重新选招",false,host.on_trip,19)
-	_button(EXIT_REVIEW,"返回结算    Esc",false,true,20)
+	if host.puzzle.active():
+		_txt("题面演示   ·   不记录走法" if host.puzzle_demo else "棋谜仅回看   ·   保留本局战果",Vector2(1090,836),18,SAGE)
+	else:
+		_button(ORIGINAL,"恢复原局",false,r.preview,19)
+		_button(REPLAN,"重新选招",false,host.on_trip,19)
+	_button(EXIT_REVIEW,"返回布阵    Esc" if host.puzzle_demo else "返回结算    Esc",false,true,20)
 
 func _draw() -> void:
 	if not is_instance_valid(host): return
@@ -230,8 +246,9 @@ func _draw() -> void:
 	_panel(Rect2(347,27,236,65),LILAC_DARK,21,LILAC,2)
 	_glass(Vector2(384,60),1.03)
 	_txt("时光沙漏",Vector2(486,48),23,GOLD)
-	_txt("战术试演" if r.preview else "原局回放",Vector2(486,75),17,PAPER)
+	_txt("题面败局" if host.puzzle_demo else ("战术试演" if r.preview else "原局回放"),Vector2(486,75),17,PAPER)
 	var key:="试演" if r.preview else "原局"
+	if host.puzzle.active(): key="题面" if host.puzzle_demo else "本局"
 	var color:Color=LILAC if r.preview else TEAL
 	var state:="播放中" if r.playing else "已暂停"
 	if host.game.result!=0: state=TAGS[host.game.result]
